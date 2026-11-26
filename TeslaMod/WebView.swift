@@ -100,7 +100,7 @@ struct BoardWebView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.scrollView.contentInsetAdjustmentBehavior = .never
-        web.backgroundColor = AppTheme.bg
+        web.backgroundColor = UIColor(AppTheme.bg)
         web.isOpaque = false
         context.coordinator.lastToken = reloadToken
         load(web)
