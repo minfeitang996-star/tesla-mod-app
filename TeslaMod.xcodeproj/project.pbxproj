@@ -14,6 +14,7 @@
 		AA0000000000000000000024 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000014 /* ControlsView.swift */; };
 		AA0000000000000000000025 /* SystemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000015 /* SystemView.swift */; };
 		AA0000000000000000000026 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000017 /* Theme.swift */; };
+		AA0000000000000000000027 /* WifiConnector.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000018 /* WifiConnector.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +27,8 @@
 		AA0000000000000000000015 /* SystemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA0000000000000000000017 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		AA0000000000000000000018 /* WifiConnector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WifiConnector.swift; sourceTree = "<group>"; };
+		AA0000000000000000000019 /* TeslaMod.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TeslaMod.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -65,6 +68,8 @@
 				AA0000000000000000000014 /* ControlsView.swift */,
 				AA0000000000000000000015 /* SystemView.swift */,
 				AA0000000000000000000017 /* Theme.swift */,
+				AA0000000000000000000018 /* WifiConnector.swift */,
+				AA0000000000000000000019 /* TeslaMod.entitlements */,
 				AA0000000000000000000016 /* Info.plist */,
 			);
 			path = TeslaMod;
@@ -146,6 +151,7 @@
 				AA0000000000000000000024 /* ControlsView.swift in Sources */,
 				AA0000000000000000000025 /* SystemView.swift in Sources */,
 				AA0000000000000000000026 /* Theme.swift in Sources */,
+				AA0000000000000000000027 /* WifiConnector.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -211,6 +217,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TeslaMod/Info.plist;
+			CODE_SIGN_ENTITLEMENTS = TeslaMod/TeslaMod.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -232,6 +239,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TeslaMod/Info.plist;
+			CODE_SIGN_ENTITLEMENTS = TeslaMod/TeslaMod.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @ObservedObject var client: BoardClient
+    @ObservedObject var wifi = WifiConnector.shared
 
     @State private var confirmRestart = false
     @State private var confirmFormat = false
@@ -32,6 +33,11 @@ struct DashboardView: View {
         .background(AppTheme.bg.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if !client.reachable {
+                wifi.joinBoardWifi()
+            }
+        }
     }
 
     // MARK: - 品牌头
@@ -39,7 +45,7 @@ struct DashboardView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Tesla FSD")
+                Text("Tesla EAP")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                     .foregroundStyle(LinearGradient(colors: [AppTheme.accent, AppTheme.blue],
                                                     startPoint: .leading, endPoint: .trailing))
@@ -48,10 +54,39 @@ struct DashboardView: View {
                     .foregroundColor(AppTheme.text3)
             }
             Spacer()
-            Circle()
-                .fill(client.reachable ? AppTheme.accent : AppTheme.red)
-                .frame(width: 12, height: 12)
-                .shadow(color: (client.reachable ? AppTheme.accent : AppTheme.red), radius: 8)
+            VStack(alignment: .trailing, spacing: 6) {
+                if client.reachable {
+                    Pill(text: "设备已连接", tone: .on)
+                } else {
+                    Pill(text: "未连接", tone: .warn)
+                    HStack(spacing: 8) {
+                        Button {
+                            wifi.joinBoardWifi()
+                        } label: {
+                            Text("自动连接")
+                                .font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(AppTheme.blue.opacity(0.14), in: Capsule())
+                                .foregroundColor(AppTheme.blue)
+                        }
+                        Button {
+                            wifi.openSettings()
+                        } label: {
+                            Text("设置")
+                                .font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(AppTheme.card2, in: Capsule())
+                                .foregroundColor(AppTheme.text2)
+                        }
+                    }
+                }
+                if let msg = wifi.message {
+                    Text(msg)
+                        .font(.system(size: 10))
+                        .foregroundColor(AppTheme.text3)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
         }
         .padding(.horizontal, 4)
     }
