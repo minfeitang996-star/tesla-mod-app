@@ -5,6 +5,7 @@ import WebKit
 /// 完整板子网页（黑匣子 / OTA / WiFi / 进阶信号配置等都在这里）。
 struct WebPanelView: View {
     @ObservedObject var client: BoardClient
+    @State private var html: String?
     @State private var error: String?
     @State private var reloadToken = 0
 
@@ -20,20 +21,25 @@ struct WebPanelView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                BoardWebView(url: url, reloadToken: reloadToken, error: $error)
+                BoardWebView(url: url, html: html, reloadToken: reloadToken, error: $error)
                 if let msg = error {
                     errorOverlay(msg)
                 }
             }
             .navigationTitle("网页面板")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { reloadToken += 1 }
+            .onAppear { load() }
             .onChange(of: client.reachable) { reachable in
-                if reachable {
-                    error = nil
-                    reloadToken += 1
-                }
+                if reachable { load() }
             }
+        }
+    }
+
+    private func load() {
+        error = nil
+        client.fetchRootHTML { html, err in
+            self.html = html
+            if let err = err { self.error = err }
         }
     }
 
@@ -80,6 +86,7 @@ struct WebPanelView: View {
 /// 直连板子 Web 控制台的 WKWebView 壳。
 struct BoardWebView: UIViewRepresentable {
     let url: URL
+    let html: String?
     var reloadToken: Int
     @Binding var error: String?
 
@@ -103,30 +110,37 @@ struct BoardWebView: UIViewRepresentable {
         web.backgroundColor = UIColor(AppTheme.bg)
         web.isOpaque = false
         context.coordinator.lastToken = reloadToken
+        context.coordinator.lastHTML = html
         load(web)
         return web
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        if context.coordinator.lastToken != reloadToken {
+        if context.coordinator.lastToken != reloadToken ||
+            context.coordinator.lastHTML != html {
             context.coordinator.lastToken = reloadToken
-            load(uiView)
-        } else if uiView.url == nil || uiView.url?.host != url.host {
+            context.coordinator.lastHTML = html
             load(uiView)
         }
     }
 
     private func load(_ web: WKWebView) {
-        var req = URLRequest(url: url)
-        let cred = Data("\(authUser):\(authPass)".utf8).base64EncodedString()
-        req.setValue("Basic \(cred)", forHTTPHeaderField: "Authorization")
-        error = nil
-        web.load(req)
+        if let html = html, !html.isEmpty {
+            error = nil
+            web.loadHTMLString(html, baseURL: url)
+        } else {
+            var req = URLRequest(url: url)
+            let cred = Data("\(authUser):\(authPass)".utf8).base64EncodedString()
+            req.setValue("Basic \(cred)", forHTTPHeaderField: "Authorization")
+            error = nil
+            web.load(req)
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let parent: BoardWebView
         var lastToken = -1
+        var lastHTML: String?
 
         init(parent: BoardWebView) {
             self.parent = parent

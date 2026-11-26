@@ -107,6 +107,31 @@ final class BoardClient: ObservableObject {
         }.resume()
     }
 
+    /// 用已验证可用的 URLSession 把根页面 HTML 取回来（自动解 gzip、带认证），
+    /// 交给网页壳 loadHTMLString 渲染，绕开 WKWebView 直连时对压缩/重定向响应的兼容问题。
+    func fetchRootHTML(_ completion: @escaping (String?, String?) -> Void) {
+        guard let u = url("/") else { completion(nil, "地址无效"); return }
+        var req = URLRequest(url: u)
+        authorized(&req)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+
+        session.dataTask(with: req) { data, _, err in
+            DispatchQueue.main.async {
+                if let err = err {
+                    completion(nil, err.localizedDescription)
+                    return
+                }
+                guard let data = data,
+                      let html = String(data: data, encoding: .utf8),
+                      !html.isEmpty else {
+                    completion(nil, "页面内容为空")
+                    return
+                }
+                completion(html, nil)
+            }
+        }.resume()
+    }
+
     // MARK: - 指令与动作
 
     func send(_ cmd: String, _ value: Any?) {
