@@ -18,7 +18,7 @@ struct DashboardView: View {
                 perfCard
                 canStatsCard
                 ControlsView(client: client)
-                BlackboxSection(client: client)
+                BlackboxSection(client: client, confirmDelete: $confirmBlackboxDelete)
                 TapCheckSection(client: client)
                 SignalMapSection(client: client)
                 WifiSection(client: client)
