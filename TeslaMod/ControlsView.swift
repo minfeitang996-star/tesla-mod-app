@@ -1,51 +1,53 @@
 import SwiftUI
 
 /// 主控区：全部开关、选择器、赛道滑杆，与固件网页 Controls 一一对应。
+/// 每个选项下方附一行中文说明：开了怎样、关了怎样、注意事项。
 struct ControlsView: View {
     @ObservedObject var client: BoardClient
 
     private struct SwitchDef: Identifiable {
         let id = UUID()
         let label: String
+        let desc: String
         let statusKey: String
         let cmdKey: String
     }
 
     private let primary: [SwitchDef] = [
-        .init(label: "FSD 解锁", statusKey: "fsd_unlock", cmdKey: "fsd_unlock"),
-        .init(label: "忽略 OTA", statusKey: "ignore_ota", cmdKey: "ignore_ota"),
-        .init(label: "HW3 速度覆盖", statusKey: "hw3_speed_override", cmdKey: "hw3_speed_override"),
-        .init(label: "NAG Killer", statusKey: "nag_killer", cmdKey: "nag"),
-        .init(label: "Continuous AP", statusKey: "continuous_ap", cmdKey: "continuous_ap"),
-        .init(label: "AP-First", statusKey: "ap_first", cmdKey: "ap_first"),
-        .init(label: "BMS 串口显示", statusKey: "bms_output", cmdKey: "bms"),
-        .init(label: "Force FSD", statusKey: "force_fsd", cmdKey: "force_fsd"),
-        .init(label: "中国模式", statusKey: "china_mode", cmdKey: "china_mode"),
-        .init(label: "抑制速度蜂鸣", statusKey: "suppress_speed_chime", cmdKey: "suppress_speed_chime"),
-        .init(label: "电池预热", statusKey: "precondition", cmdKey: "precondition"),
-        .init(label: "TLSSC 恢复", statusKey: "tlssc_restore", cmdKey: "tlssc_restore"),
-        .init(label: "召唤解锁", statusKey: "summon_unlock", cmdKey: "summon_unlock"),
-        .init(label: "绿灯续行", statusKey: "continue_on_green", cmdKey: "continue_on_green"),
-        .init(label: "TLSSC bit38", statusKey: "assist_tlssc_bit38", cmdKey: "assist_tlssc_bit38"),
-        .init(label: "右舵覆盖（RHD）", statusKey: "assist_rhd_override", cmdKey: "assist_rhd_override"),
-        .init(label: "关闭遥测（实验）", statusKey: "assist_telemetry_off", cmdKey: "assist_telemetry_off"),
-        .init(label: "EU 充电口类型改写", statusKey: "cp_type_eu_rewrite", cmdKey: "cp_type_eu_rewrite"),
+        .init(label: "FSD 解锁", desc: "0x3FD FSD 位的总开关。开：向总线写入 FSD 解锁帧；关：不发任何 FSD 解锁位。默认关。", statusKey: "fsd_unlock", cmdKey: "fsd_unlock"),
+        .init(label: "忽略 OTA", desc: "车机检测到 OTA 更新时，默认暂停板上发送以防干扰；打开后 OTA 期间仍继续发送（不建议），关闭则更新期间自动停发、结束后恢复。", statusKey: "ignore_ota", cmdKey: "ignore_ota"),
+        .init(label: "HW3 速度覆盖", desc: "把跟车距离档位和 AP 速度偏移写进 FSD 速度字段；关：保持车机原车的偏移和跟车距离不动。仅 HW3 生效，不改实际车速。", statusKey: "hw3_speed_override", cmdKey: "hw3_speed_override"),
+        .init(label: "NAG Killer", desc: "脱手/视线提醒抑制。开：DAS 要求脱手时回打方向盘扭矩模拟握把，消除弹窗报警；关：不干预，按原车提醒。", statusKey: "nag_killer", cmdKey: "nag"),
+        .init(label: "Continuous AP", desc: "持续保持 AP：退出条件（转向力矩过大、刹车、拨杆取消）解除后自动重新拉起；关：不自动重拉。", statusKey: "continuous_ap", cmdKey: "continuous_ap"),
+        .init(label: "AP-First", desc: "14.x 固件专用：等 AP 真正介入并稳定约 1 秒后再开始注入，避免介入前注入被预检拦截；关：介入边沿即注入。", statusKey: "ap_first", cmdKey: "ap_first"),
+        .init(label: "BMS 串口显示", desc: "每秒把电池电压/电流/功率/SoC/温度打到 USB 串口日志；App 页面照常显示，不影响数据采集。", statusKey: "bms_output", cmdKey: "bms"),
+        .init(label: "Force FSD", desc: "绕过车机 UI 是否选中 FSD 的本地检查；只影响本地 CAN 帧流程，不绕过服务器端授权。", statusKey: "force_fsd", cmdKey: "force_fsd"),
+        .init(label: "中国模式", desc: "针对国内车型绕过 FSD UI 选择检查；国内车开，海外车保持关。", statusKey: "china_mode", cmdKey: "china_mode"),
+        .init(label: "抑制速度蜂鸣", desc: "关闭 ISA 超速提示蜂鸣（HW4 检测后生效；HW3 / Legacy 不作用）。", statusKey: "suppress_speed_chime", cmdKey: "suppress_speed_chime"),
+        .init(label: "电池预热", desc: "通过 0x082 帧触发电池预热。", statusKey: "precondition", cmdKey: "precondition"),
+        .init(label: "TLSSC 恢复", desc: "对 0x331 做读改写，在被封车辆上恢复红绿灯 / 停车标志识别；生效时会触发 MCU 重启。建议和下面的 TLSSC bit38 一起开。", statusKey: "tlssc_restore", cmdKey: "tlssc_restore"),
+        .init(label: "召唤解锁", desc: "清除欧盟 AP 限制位并置召唤使能位，露出召唤功能；挂挡 / 动车后会自动关闭。", statusKey: "summon_unlock", cmdKey: "summon_unlock"),
+        .init(label: "绿灯续行", desc: "0x3FD bit39：跟车过绿灯无需拨杆确认；配合 TLSSC 使用。", statusKey: "continue_on_green", cmdKey: "continue_on_green"),
+        .init(label: "TLSSC bit38", desc: "0x3FD mux0 bit38 显式开启 TLSSC；与 TLSSC 恢复搭配是被封车推荐组合，单用在部分固件上可能不稳。", statusKey: "assist_tlssc_bit38", cmdKey: "assist_tlssc_bit38"),
+        .init(label: "右舵覆盖（RHD）", desc: "把驾驶侧写成右舵。仅右舵地区使用，靠右行驶时不要开。", statusKey: "assist_rhd_override", cmdKey: "assist_rhd_override"),
+        .init(label: "关闭遥测（实验）", desc: "只清除总线上可达的遥测标志；不覆盖车辆总线 ECU 上传日志，也不保证降低被检测风险。实验性。", statusKey: "assist_telemetry_off", cmdKey: "assist_telemetry_off"),
+        .init(label: "EU 充电口类型改写", desc: "实验性：重发 0x25D 把充电口类型设为 IEC CCS，让导航显示欧盟超充；插枪 / 充电期间保持。", statusKey: "cp_type_eu_rewrite", cmdKey: "cp_type_eu_rewrite"),
     ]
 
     private let engage: [SwitchDef] = [
-        .init(label: "即时介入（实验）", statusKey: "ap_first_edge", cmdKey: "ap_first_edge"),
-        .init(label: "最小注入（实验）", statusKey: "ap_first_minimal", cmdKey: "ap_first_minimal"),
-        .init(label: "NAG 忠实模式（实验）", statusKey: "nag_faithful", cmdKey: "nag_faithful"),
-        .init(label: "柔和介入（实验）", statusKey: "soft_engage", cmdKey: "soft_engage"),
-        .init(label: "NAG 突发（实验）", statusKey: "nag_burst", cmdKey: "nag_burst"),
-        .init(label: "退出保护（实验）", statusKey: "abort_guard", cmdKey: "abort_guard"),
+        .init(label: "即时介入（实验）", desc: "AP-First 开启时，AP 一介入（状态 ≥3）就注入，不等 1 秒稳定防抖；AP 仅可用未介入时仍保持等待。", statusKey: "ap_first_edge", cmdKey: "ap_first_edge"),
+        .init(label: "最小注入（实验）", desc: "每次介入只发开头 5 帧短脉冲，之后停止直到退出；可与即时介入叠加。", statusKey: "ap_first_minimal", cmdKey: "ap_first_minimal"),
+        .init(label: "NAG 忠实模式（实验）", desc: "按真实 EPAS 需求扭矩模型回应，不直接翻 handsOnLevel；适合标准模式会触发预检的车，尚未实车确认。", statusKey: "nag_faithful", cmdKey: "nag_faithful"),
+        .init(label: "柔和介入（实验）", desc: "等方向盘回正到 ±5° 内再保持介入边沿注入，减轻介入顿挫；缺 0x129 转角帧时退化为仅 AP-First。", statusKey: "soft_engage", cmdKey: "soft_engage"),
+        .init(label: "NAG 突发（实验）", desc: "0x370 按约 1 秒开 / 1.5 秒关突发回发，间歇期可能绕过更严格的 14.x 提醒检测。", statusKey: "nag_burst", cmdKey: "nag_burst"),
+        .init(label: "退出保护（实验）", desc: "出现中止状态（ABORTING / ABORTED）立即切断所有介入注入，直到干净退出再恢复，减轻方向顿挫。", statusKey: "abort_guard", cmdKey: "abort_guard"),
     ]
 
     private let lowLevel: [SwitchDef] = [
-        .init(label: "CAN Dump 录制", statusKey: "can_dump", cmdKey: "dump"),
-        .init(label: "Web 服务第二核心（重启生效）", statusKey: "web_second_core", cmdKey: "web_second_core"),
-        .init(label: "RX ID 白名单（性能）", statusKey: "rx_id_whitelist", cmdKey: "rx_id_whitelist"),
-        .init(label: "14.x 警告横幅", statusKey: "firmware_14x_warning", cmdKey: "14x_warning"),
+        .init(label: "CAN Dump 录制", desc: "把收到的每一帧按 candump 格式录制到存储；只读，不发送。", statusKey: "can_dump", cmdKey: "dump"),
+        .init(label: "Web 服务第二核心（重启生效）", desc: "Web / WebSocket 服务放到核心 0 与 WiFi 栈同跑，网络卡顿不再耽误核心 1 的 CAN；改完需重启生效。", statusKey: "web_second_core", cmdKey: "web_second_core"),
+        .init(label: "RX ID 白名单（性能）", desc: "用 CAN 控制器硬件滤波器只收当前需要的 ID，忙总线其他帧不进控制器；捕获 / 超槽位时自动回退全收。关 = 全收。", statusKey: "rx_id_whitelist", cmdKey: "rx_id_whitelist"),
+        .init(label: "14.x 警告横幅", desc: "14.x 固件风险提示横幅，默认开；确认自己是 14.x 以下固件后可关。", statusKey: "firmware_14x_warning", cmdKey: "14x_warning"),
     ]
 
     var body: some View {
@@ -67,24 +69,35 @@ struct ControlsView: View {
     private func switchList(_ defs: [SwitchDef]) -> some View {
         VStack(spacing: 0) {
             ForEach(defs) { def in
-                Toggle(isOn: binding(def.statusKey, def.cmdKey)) {
-                    Text(def.label).font(.system(size: 15)).foregroundColor(AppTheme.text)
+                row(label: def.label, desc: def.desc, isOn: binding(def.statusKey, def.cmdKey))
+            }
+            row(label: "MCP2515 RX 任务（实验）",
+                desc: "独立任务读取 MCP2515 进 256 帧队列，慢循环不再丢两个接收缓冲里的帧。",
+                isOn: mcpBinding)
+            row(label: "黑匣子自动记录",
+                desc: "自动记录黑匣子事件，供事后排查重启 / 顿挫 / 丢帧。",
+                isOn: blackboxBinding)
+        }
+    }
+
+    /// 一行开关：标题 + 下方小字说明，右侧开关。
+    private func row(label: String, desc: String, isOn: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label).font(.system(size: 15)).foregroundColor(AppTheme.text)
+                    Text(desc)
+                        .font(.system(size: 12))
+                        .foregroundColor(AppTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .tint(AppTheme.accent)
-                .padding(.vertical, 10)
-                divider
+                Spacer(minLength: 8)
+                Toggle(isOn: isOn) { EmptyView() }
+                    .tint(AppTheme.accent)
+                    .fixedSize()
             }
-            Toggle(isOn: mcpBinding) {
-                Text("MCP2515 RX 任务（实验）").font(.system(size: 15)).foregroundColor(AppTheme.text)
-            }
-            .tint(AppTheme.accent)
             .padding(.vertical, 10)
             divider
-            Toggle(isOn: blackboxBinding) {
-                Text("黑匣子自动记录").font(.system(size: 15)).foregroundColor(AppTheme.text)
-            }
-            .tint(AppTheme.accent)
-            .padding(.vertical, 10)
         }
     }
 
@@ -116,24 +129,27 @@ struct ControlsView: View {
 
     private var trackCard: some View {
         AppCard(icon: "4", tint: AppTheme.yellow, title: "赛道模式（实验）") {
-            Toggle(isOn: binding("track_mode_inject", "track_mode_inject")) {
-                Text("启用赛道注入").font(.system(size: 15)).foregroundColor(AppTheme.text)
+            VStack(spacing: 12) {
+                row(label: "启用赛道注入",
+                    desc: "实验性，车辆总线，未实车验证；非 Performance 车型可能无效。默认后驱偏置 100 + 30% 稳定。",
+                    isOn: binding("track_mode_inject", "track_mode_inject"))
+                sliderRow("操控平衡（稳定→灵活）",
+                          desc: "0 = 稳定偏推头，100 = 灵活偏甩尾。",
+                          key: "track_rotation_pct", cmd: "track_rotation_pct", fallback: 100)
+                sliderRow("稳定辅助",
+                          desc: "数值越高越稳定，越低越灵活。",
+                          key: "track_stability_pct", cmd: "track_stability_pct", fallback: 30)
+                row(label: "赛后冷却",
+                    desc: "停车后继续冷却电池 / 电驱。",
+                    isOn: binding("track_post_cooling", "track_post_cooling"))
+                row(label: "压缩机超频（最大制冷）",
+                    desc: "把压缩机拉到最大制冷。",
+                    isOn: binding("track_cmp_overclock", "track_cmp_overclock"))
             }
-            .tint(AppTheme.accent)
-            sliderRow("操控平衡（稳定→灵活）", key: "track_rotation_pct", cmd: "track_rotation_pct", fallback: 100)
-            sliderRow("稳定辅助", key: "track_stability_pct", cmd: "track_stability_pct", fallback: 30)
-            Toggle(isOn: binding("track_post_cooling", "track_post_cooling")) {
-                Text("赛后冷却").font(.system(size: 15)).foregroundColor(AppTheme.text)
-            }
-            .tint(AppTheme.accent)
-            Toggle(isOn: binding("track_cmp_overclock", "track_cmp_overclock")) {
-                Text("压缩机超频（最大制冷）").font(.system(size: 15)).foregroundColor(AppTheme.text)
-            }
-            .tint(AppTheme.accent)
         }
     }
 
-    private func sliderRow(_ title: String, key: String, cmd: String, fallback: Int) -> some View {
+    private func sliderRow(_ title: String, desc: String, key: String, cmd: String, fallback: Int) -> some View {
         let raw = client.int(key)
         let value = Double(raw >= 0 ? raw : fallback)
         return VStack(alignment: .leading, spacing: 4) {
@@ -142,6 +158,7 @@ struct ControlsView: View {
                 Spacer()
                 Text("\(Int(value))%").font(.system(size: 13, design: .monospaced)).foregroundColor(AppTheme.text)
             }
+            Text(desc).font(.system(size: 12)).foregroundColor(AppTheme.text2)
             Slider(value: Binding(
                 get: { value },
                 set: { client.send(cmd, Int($0.rounded())) }
@@ -154,41 +171,55 @@ struct ControlsView: View {
 
     private var selectorCard: some View {
         AppCard(icon: "5", tint: AppTheme.blue, title: "模式选择") {
-            Picker("硬件识别", selection: Binding(
-                get: { client.int("hw_override") },
-                set: { client.send("hw_override", $0) }
-            )) {
-                Text("自动检测").tag(0)
-                Text("强制 HW4").tag(3)
-                Text("强制 HW3").tag(2)
-                Text("Legacy").tag(1)
-            }
-            .pickerStyle(.menu)
-            .foregroundColor(AppTheme.text)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("硬件识别", selection: Binding(
+                        get: { client.int("hw_override") },
+                        set: { client.send("hw_override", $0) }
+                    )) {
+                        Text("自动检测").tag(0)
+                        Text("强制 HW4").tag(3)
+                        Text("强制 HW3").tag(2)
+                        Text("Legacy").tag(1)
+                    }
+                    .pickerStyle(.menu)
+                    .foregroundColor(AppTheme.text)
+                    Text("自动检测需要 0x398，很多 Model 3/Y 不发；检测不对就手动选你的车型，开机生效。")
+                        .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+                }
 
-            Picker("动力模式", selection: Binding(
-                get: { client.int("accel_mode") },
-                set: { client.send("accel_mode", $0) }
-            )) {
-                ForEach(0..<4) { i in Text(["关闭", "轻松", "标准", "运动"][i]).tag(i) }
-            }
-            .pickerStyle(.segmented)
-            .tint(AppTheme.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("动力模式", selection: Binding(
+                        get: { client.int("accel_mode") },
+                        set: { client.send("accel_mode", $0) }
+                    )) {
+                        ForEach(0..<4) { i in Text(["关闭", "轻松", "标准", "运动"][i]).tag(i) }
+                    }
+                    .pickerStyle(.segmented)
+                    .tint(AppTheme.accent)
+                    Text("改写 0x334 踏板映射；屏幕仍显示原设置，新模式只在静止时切换。仅改踏板手感，不改电机功率，未实车验证。")
+                        .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+                }
 
-            Picker("AP 分支 / 等级（实验）", selection: Binding(
-                get: { client.int("apmv3_branch") >= 0 ? client.int("apmv3_branch") : 255 },
-                set: { client.send("apmv3_branch", $0) }
-            )) {
-                Text("关闭").tag(255)
-                Text("Live").tag(0)
-                Text("Stage").tag(1)
-                Text("Dev").tag(2)
-                Text("Stage2").tag(3)
-                Text("EAP").tag(4)
-                Text("Demo").tag(5)
+                VStack(alignment: .leading, spacing: 4) {
+                    Picker("AP 分支 / 等级（实验）", selection: Binding(
+                        get: { client.int("apmv3_branch") >= 0 ? client.int("apmv3_branch") : 255 },
+                        set: { client.send("apmv3_branch", $0) }
+                    )) {
+                        Text("关闭").tag(255)
+                        Text("Live").tag(0)
+                        Text("Stage").tag(1)
+                        Text("Dev").tag(2)
+                        Text("Stage2").tag(3)
+                        Text("EAP").tag(4)
+                        Text("Demo").tag(5)
+                    }
+                    .pickerStyle(.menu)
+                    .foregroundColor(AppTheme.text)
+                    Text("实验性、不持久；只注入 UI 分支提示，停止注入即恢复；未验证，可能成为封号信号，默认关。")
+                        .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+                }
             }
-            .pickerStyle(.menu)
-            .foregroundColor(AppTheme.text)
         }
     }
 }
