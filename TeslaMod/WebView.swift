@@ -5,6 +5,8 @@ import WebKit
 /// 完整板子网页（黑匣子 / OTA / WiFi / 进阶信号配置等都在这里）。
 struct WebPanelView: View {
     @ObservedObject var client: BoardClient
+    @State private var error: String?
+    @State private var reloadToken = 0
 
     private var url: URL {
         var h = client.host.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -17,16 +19,69 @@ struct WebPanelView: View {
 
     var body: some View {
         NavigationStack {
-            BoardWebView(url: url)
-                .navigationTitle("网页面板")
-                .navigationBarTitleDisplayMode(.inline)
+            ZStack {
+                BoardWebView(url: url, reloadToken: reloadToken, error: $error)
+                if let msg = error {
+                    errorOverlay(msg)
+                }
+            }
+            .navigationTitle("网页面板")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { reloadToken += 1 }
+            .onChange(of: client.reachable) { reachable in
+                if reachable {
+                    error = nil
+                    reloadToken += 1
+                }
+            }
         }
+    }
+
+    private func errorOverlay(_ msg: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 34))
+                .foregroundColor(AppTheme.text3)
+            Text("网页加载失败")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(AppTheme.text)
+            Text(msg)
+                .font(.system(size: 13))
+                .foregroundColor(AppTheme.text2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+            HStack(spacing: 10) {
+                Button {
+                    error = nil
+                    reloadToken += 1
+                } label: {
+                    Text("重试")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(AppTheme.accent.opacity(0.16), in: Capsule())
+                        .foregroundColor(AppTheme.accent)
+                }
+                Button {
+                    WifiConnector.shared.openSettings()
+                } label: {
+                    Text("设置 WiFi")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(AppTheme.card2, in: Capsule())
+                        .foregroundColor(AppTheme.text2)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppTheme.bg)
     }
 }
 
 /// 直连板子 Web 控制台的 WKWebView 壳。
 struct BoardWebView: UIViewRepresentable {
     let url: URL
+    var reloadToken: Int
+    @Binding var error: String?
 
     /// 与板子 AP 密码一致（Basic Auth 用户名固定 admin）。
     private let authUser = "admin"
@@ -45,18 +100,33 @@ struct BoardWebView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         web.scrollView.contentInsetAdjustmentBehavior = .never
-        web.load(URLRequest(url: url))
+        web.backgroundColor = AppTheme.bg
+        web.isOpaque = false
+        context.coordinator.lastToken = reloadToken
+        load(web)
         return web
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        if uiView.url == nil || uiView.url?.host != url.host {
-            uiView.load(URLRequest(url: url))
+        if context.coordinator.lastToken != reloadToken {
+            context.coordinator.lastToken = reloadToken
+            load(uiView)
+        } else if uiView.url == nil || uiView.url?.host != url.host {
+            load(uiView)
         }
+    }
+
+    private func load(_ web: WKWebView) {
+        var req = URLRequest(url: url)
+        let cred = Data("\(authUser):\(authPass)".utf8).base64EncodedString()
+        req.setValue("Basic \(cred)", forHTTPHeaderField: "Authorization")
+        error = nil
+        web.load(req)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let parent: BoardWebView
+        var lastToken = -1
 
         init(parent: BoardWebView) {
             self.parent = parent
@@ -68,7 +138,7 @@ struct BoardWebView: UIViewRepresentable {
                                                     URLCredential?) -> Void) {
             let method = challenge.protectionSpace.authenticationMethod
             if method == NSURLAuthenticationMethodHTTPBasic ||
-               method == NSURLAuthenticationMethodHTTPDigest {
+                method == NSURLAuthenticationMethodHTTPDigest {
                 let cred = URLCredential(user: parent.authUser,
                                          password: parent.authPass,
                                          persistence: .forSession)
@@ -82,6 +152,36 @@ struct BoardWebView: UIViewRepresentable {
                      decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            DispatchQueue.main.async { self.parent.error = nil }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            report(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!,
+                     withError error: Error) {
+            report(error)
+        }
+
+        private func report(_ error: Error) {
+            let ns = error as NSError
+            guard ns.code != NSURLErrorCancelled else { return }
+            let msg: String
+            switch ns.code {
+            case NSURLErrorCannotConnectToHost, NSURLErrorTimedOut,
+                 NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+                msg = "连不上板子（\(parent.url.host ?? "192.168.4.1")）：确认手机已连接 \(WifiConnector.shared.ssid) 热点、板子已开机。"
+            case NSURLErrorUserCancelledAuthentication, NSURLErrorSecureConnectionFailed:
+                msg = "登录认证未通过：用户名 admin，密码为板子 AP 密码（默认 12345678）。"
+            default:
+                msg = error.localizedDescription
+            }
+            DispatchQueue.main.async { self.parent.error = msg }
         }
 
         func webView(_ webView: WKWebView,
