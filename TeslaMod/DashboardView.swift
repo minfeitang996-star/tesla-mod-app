@@ -213,7 +213,7 @@ struct DashboardView: View {
                     Text(accelNames[i]).tag(i)
                 }
             }
-            .pickerStyle(.segmentedControl)
+            .pickerStyle(.segmented)
         }
         .padding(12)
         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
