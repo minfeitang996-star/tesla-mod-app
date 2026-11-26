@@ -263,8 +263,12 @@ struct SystemSection: View {
                 row("运行时长", uptimeText)
                 row("WiFi 客户端", "\(client.int("wifi_clients"))")
                 row("空闲内存", client.int("heap_free") >= 0 ? "\(client.int("heap_free")) B" : "--")
+                row("堆最小", client.int("heap_min") >= 0 ? "\(client.int("heap_min")) B" : "--")
                 row("栈剩余", client.int("stack_free") >= 0 ? "\(client.int("stack_free")) B" : "--")
                 row("重启次数", "\(client.int("restart_count"))")
+                row("上次重启", reasonText, color: reasonColor)
+                row("供电判定", verdictText, color: verdictColor)
+                row("最长循环", loopText)
                 row("OTA 分区", client.int("ota_partition") >= 0 ? "\(client.int("ota_partition"))" : "--")
                 HStack {
                     Text("空闲休眠").font(.system(size: 13)).foregroundColor(AppTheme.text2)
@@ -308,11 +312,11 @@ struct SystemSection: View {
         }
     }
 
-    private func row(_ k: String, _ v: String) -> some View {
+    private func row(_ k: String, _ v: String, color: Color = AppTheme.text) -> some View {
         HStack {
             Text(k).font(.system(size: 13)).foregroundColor(AppTheme.text2)
             Spacer()
-            Text(v).font(.system(size: 13, design: .monospaced)).foregroundColor(AppTheme.text)
+            Text(v).font(.system(size: 13, design: .monospaced)).foregroundColor(color)
         }
     }
 
@@ -328,6 +332,52 @@ struct SystemSection: View {
         sleepLoaded = true
         let ms = client.int("sleep_ms")
         sleepSecs = ms >= 10000 ? ms / 1000 : 60
+    }
+
+    // MARK: - 重启 / 供电 / 循环健康诊断
+
+    private let resetNames = ["未知复位", "上电", "欠压 Brownout", "崩溃 Panic",
+                              "看门狗", "软件重启", "深睡唤醒", "外部复位针", "USB 复位"]
+    private let verdictNames = ["未知", "未睡眠·无法判定", "切换电（随车断电）", "常电",
+                                "欠压（查接线）", "崩溃（与供电无关）", "USB 供电·无法判定"]
+
+    private var resetCode: Int { client.int("reset_reason") }
+    private var verdictCode: Int { client.int("power_verdict") }
+
+    private var reasonText: String {
+        guard resetCode >= 0, resetCode < resetNames.count else { return "--" }
+        return resetNames[resetCode]
+    }
+
+    private var reasonColor: Color {
+        switch resetCode {
+        case 2, 3, 4: return AppTheme.red
+        case 5: return AppTheme.yellow
+        default: return AppTheme.text
+        }
+    }
+
+    private var verdictText: String {
+        guard verdictCode >= 0, verdictCode < verdictNames.count else { return "--" }
+        return verdictNames[verdictCode]
+    }
+
+    private var verdictColor: Color {
+        switch verdictCode {
+        case 4: return AppTheme.red
+        case 3: return AppTheme.yellow
+        case 2: return AppTheme.accent
+        default: return AppTheme.text
+        }
+    }
+
+    private var loopText: String {
+        let lp = client.dict("loop")
+        guard let us = lp["max_us"] as? NSNumber else { return "--" }
+        let ms = us.doubleValue / 1000.0
+        let stage = lp["stage"] as? String ?? ""
+        let slow = (lp["slow"] as? NSNumber)?.intValue ?? 0
+        return String(format: "%.1f ms · %@ · 慢帧 %d", ms, stage, slow)
     }
 
     private var uptimeText: String {
