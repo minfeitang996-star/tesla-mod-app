@@ -50,21 +50,17 @@ struct ControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            group("解锁与主开关", switchList(primary))
-            group("介入 / 实验", switchList(engage))
+            AppCard(icon: "1", tint: AppTheme.accent, title: "解锁与主开关") {
+                switchList(primary)
+            }
+            AppCard(icon: "2", tint: AppTheme.blue, title: "介入 / 实验") {
+                switchList(engage)
+            }
             trackCard
-            group("底层 / 实验", switchList(lowLevel))
+            AppCard(icon: "3", tint: AppTheme.text2, title: "底层 / 实验") {
+                switchList(lowLevel)
+            }
             selectorCard
-        }
-    }
-
-    private func group(_ title: String, _ content: some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            content
         }
     }
 
@@ -72,35 +68,32 @@ struct ControlsView: View {
         VStack(spacing: 0) {
             ForEach(defs) { def in
                 Toggle(isOn: binding(def.statusKey, def.cmdKey)) {
-                    Text(def.label).font(.system(size: 15))
+                    Text(def.label).font(.system(size: 15)).foregroundColor(AppTheme.text)
                 }
-                .tint(.blue)
+                .tint(AppTheme.accent)
                 .padding(.vertical, 10)
-                Divider().opacity(0.2)
+                divider
             }
-            // MCP2515 RX 任务（状态在 mcp_rx_task.on）
             Toggle(isOn: mcpBinding) {
-                Text("MCP2515 RX 任务（实验）").font(.system(size: 15))
+                Text("MCP2515 RX 任务（实验）").font(.system(size: 15)).foregroundColor(AppTheme.text)
             }
-            .tint(.blue)
+            .tint(AppTheme.accent)
             .padding(.vertical, 10)
-            Divider().opacity(0.2)
-            // 黑匣子自动记录（状态在 aux.blackbox.enabled）
+            divider
             Toggle(isOn: blackboxBinding) {
-                Text("黑匣子自动记录").font(.system(size: 15))
+                Text("黑匣子自动记录").font(.system(size: 15)).foregroundColor(AppTheme.text)
             }
-            .tint(.blue)
+            .tint(AppTheme.accent)
             .padding(.vertical, 10)
         }
-        .padding(.horizontal, 12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(AppTheme.border.opacity(0.5)).frame(height: 1)
     }
 
     private func binding(_ key: String, _ cmd: String) -> Binding<Bool> {
-        Binding(
-            get: { client.bool(key) },
-            set: { client.send(cmd, $0) }
-        )
+        Binding(get: { client.bool(key) }, set: { client.send(cmd, $0) })
     }
 
     private var mcpBinding: Binding<Bool> {
@@ -122,29 +115,21 @@ struct ControlsView: View {
     // MARK: - 赛道模式
 
     private var trackCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("赛道模式（实验）")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            VStack(spacing: 12) {
-                Toggle(isOn: binding("track_mode_inject", "track_mode_inject")) {
-                    Text("启用赛道注入").font(.system(size: 15))
-                }
-                .tint(.blue)
-                sliderRow("操控平衡（稳定→灵活）", key: "track_rotation_pct", cmd: "track_rotation_pct", fallback: 100)
-                sliderRow("稳定辅助", key: "track_stability_pct", cmd: "track_stability_pct", fallback: 30)
-                Toggle(isOn: binding("track_post_cooling", "track_post_cooling")) {
-                    Text("赛后冷却").font(.system(size: 15))
-                }
-                .tint(.blue)
-                Toggle(isOn: binding("track_cmp_overclock", "track_cmp_overclock")) {
-                    Text("压缩机超频（最大制冷）").font(.system(size: 15))
-                }
-                .tint(.blue)
+        AppCard(icon: "4", tint: AppTheme.yellow, title: "赛道模式（实验）") {
+            Toggle(isOn: binding("track_mode_inject", "track_mode_inject")) {
+                Text("启用赛道注入").font(.system(size: 15)).foregroundColor(AppTheme.text)
             }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+            .tint(AppTheme.accent)
+            sliderRow("操控平衡（稳定→灵活）", key: "track_rotation_pct", cmd: "track_rotation_pct", fallback: 100)
+            sliderRow("稳定辅助", key: "track_stability_pct", cmd: "track_stability_pct", fallback: 30)
+            Toggle(isOn: binding("track_post_cooling", "track_post_cooling")) {
+                Text("赛后冷却").font(.system(size: 15)).foregroundColor(AppTheme.text)
+            }
+            .tint(AppTheme.accent)
+            Toggle(isOn: binding("track_cmp_overclock", "track_cmp_overclock")) {
+                Text("压缩机超频（最大制冷）").font(.system(size: 15)).foregroundColor(AppTheme.text)
+            }
+            .tint(AppTheme.accent)
         }
     }
 
@@ -153,65 +138,57 @@ struct ControlsView: View {
         let value = Double(raw >= 0 ? raw : fallback)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title).font(.system(size: 13)).foregroundColor(.secondary)
+                Text(title).font(.system(size: 13)).foregroundColor(AppTheme.text2)
                 Spacer()
-                Text("\(Int(value))%").font(.system(size: 13, design: .monospaced))
+                Text("\(Int(value))%").font(.system(size: 13, design: .monospaced)).foregroundColor(AppTheme.text)
             }
             Slider(value: Binding(
                 get: { value },
                 set: { client.send(cmd, Int($0.rounded())) }
             ), in: 0...100)
+            .tint(AppTheme.accent)
         }
     }
 
     // MARK: - 选择器
 
-    private let hwNames: [Int: String] = [0: "自动检测", 3: "强制 HW4", 2: "强制 HW3", 1: "Legacy"]
-    private let accelNames = ["关闭", "轻松", "标准", "运动"]
-    private let branchNames: [Int: String] = [255: "关闭", 0: "Live", 1: "Stage", 2: "Dev", 3: "Stage2", 4: "EAP", 5: "Demo"]
-
     private var selectorCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("模式选择")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            VStack(spacing: 12) {
-                Picker("硬件识别", selection: Binding(
-                    get: { client.int("hw_override") },
-                    set: { client.send("hw_override", $0) }
-                )) {
-                    Text("自动检测").tag(0)
-                    Text("强制 HW4").tag(3)
-                    Text("强制 HW3").tag(2)
-                    Text("Legacy").tag(1)
-                }
-                .pickerStyle(.menu)
-
-                Picker("动力模式", selection: Binding(
-                    get: { client.int("accel_mode") },
-                    set: { client.send("accel_mode", $0) }
-                )) {
-                    ForEach(0..<4) { i in Text(accelNames[i]).tag(i) }
-                }
-                .pickerStyle(.segmented)
-
-                Picker("AP 分支 / 等级（实验）", selection: Binding(
-                    get: { client.int("apmv3_branch") >= 0 ? client.int("apmv3_branch") : 255 },
-                    set: { client.send("apmv3_branch", $0) }
-                )) {
-                    Text("关闭").tag(255)
-                    Text("Live").tag(0)
-                    Text("Stage").tag(1)
-                    Text("Dev").tag(2)
-                    Text("Stage2").tag(3)
-                    Text("EAP").tag(4)
-                    Text("Demo").tag(5)
-                }
-                .pickerStyle(.menu)
+        AppCard(icon: "5", tint: AppTheme.blue, title: "模式选择") {
+            Picker("硬件识别", selection: Binding(
+                get: { client.int("hw_override") },
+                set: { client.send("hw_override", $0) }
+            )) {
+                Text("自动检测").tag(0)
+                Text("强制 HW4").tag(3)
+                Text("强制 HW3").tag(2)
+                Text("Legacy").tag(1)
             }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+            .pickerStyle(.menu)
+            .foregroundColor(AppTheme.text)
+
+            Picker("动力模式", selection: Binding(
+                get: { client.int("accel_mode") },
+                set: { client.send("accel_mode", $0) }
+            )) {
+                ForEach(0..<4) { i in Text(["关闭", "轻松", "标准", "运动"][i]).tag(i) }
+            }
+            .pickerStyle(.segmented)
+            .tint(AppTheme.accent)
+
+            Picker("AP 分支 / 等级（实验）", selection: Binding(
+                get: { client.int("apmv3_branch") >= 0 ? client.int("apmv3_branch") : 255 },
+                set: { client.send("apmv3_branch", $0) }
+            )) {
+                Text("关闭").tag(255)
+                Text("Live").tag(0)
+                Text("Stage").tag(1)
+                Text("Dev").tag(2)
+                Text("Stage2").tag(3)
+                Text("EAP").tag(4)
+                Text("Demo").tag(5)
+            }
+            .pickerStyle(.menu)
+            .foregroundColor(AppTheme.text)
         }
     }
 }

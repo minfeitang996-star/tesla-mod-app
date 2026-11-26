@@ -9,59 +9,45 @@ struct BlackboxSection: View {
     private var bb: [String: Any] { client.auxDict("blackbox") }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("黑匣子记录")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            VStack(spacing: 10) {
-                HStack {
-                    Text("状态").font(.system(size: 13)).foregroundColor(.secondary)
-                    Spacer()
-                    Text(statusText)
-                        .font(.system(size: 13, design: .monospaced))
+        AppCard(icon: "R", tint: AppTheme.red, title: "黑匣子记录") {
+            HStack {
+                Text("状态").font(.system(size: 14)).foregroundColor(AppTheme.text2)
+                Spacer()
+                Pill(text: statusText, tone: bbOn ? .on : .off)
+            }
+            HStack(spacing: 10) {
+                outlineButton("手动标记", color: AppTheme.blue) {
+                    client.send("blackbox_mark", true)
                 }
-                HStack(spacing: 10) {
-                    Button {
-                        client.send("blackbox_mark", true)
-                    } label: {
-                        Text("手动标记")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.blue.opacity(0.9))
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
-                    }
-                    Button {
-                        confirmDelete = true
-                    } label: {
-                        Text("清空全部")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.red.opacity(0.85))
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
-                    }
+                outlineButton("清空全部", color: AppTheme.red) {
+                    confirmDelete = true
                 }
             }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
         }
         .confirmationDialog("确定清空设备上全部黑匣子事件？", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("清空全部", role: .destructive) {
-                client.send("blackbox_delete_all", true)
-            }
+            Button("清空全部", role: .destructive) { client.send("blackbox_delete_all", true) }
             Button("取消", role: .cancel) {}
         }
     }
 
+    private var bbOn: Bool { (bb["enabled"] as? NSNumber)?.boolValue ?? false }
+
     private var statusText: String {
-        let on = (bb["enabled"] as? NSNumber)?.boolValue ?? false
         let armed = (bb["armed"] as? NSNumber)?.boolValue ?? false
-        if !on { return "关闭" }
+        if !bbOn { return "关闭" }
         return armed ? "录制中" : "待命"
+    }
+
+    private func outlineButton(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.3), lineWidth: 1))
+                .foregroundColor(color)
+        }
     }
 }
 
@@ -71,29 +57,20 @@ struct TapCheckSection: View {
     @ObservedObject var client: BoardClient
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("接线能力检测（只读）")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            VStack(spacing: 10) {
-                Text("监听几秒，汇报当前接的总线上各功能是否可用；纯只读，不发送任何帧。")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                Button {
-                    client.send("capability_recheck", true)
-                } label: {
-                    Text("重新检测")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.blue.opacity(0.9))
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
-                }
+        AppCard(icon: "T", tint: AppTheme.blue, title: "接线能力检测（只读）") {
+            Text("监听几秒，汇报当前接的总线上各功能是否可用；纯只读，不发送任何帧。")
+                .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+            Button {
+                client.send("capability_recheck", true)
+            } label: {
+                Text("重新检测")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(AppTheme.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.blue.opacity(0.3), lineWidth: 1))
+                    .foregroundColor(AppTheme.blue)
             }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
         }
     }
 }
@@ -117,7 +94,7 @@ struct SignalMapSection: View {
 
     var body: some View {
         DisclosureGroup {
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 field("DAS id (0x..)", $did)
                 field("AP 字节/位移/掩码", $apB, $apS, $apM)
                 field("手握 字节/位移/掩码", $hoB, $hoS, $hoM)
@@ -133,19 +110,21 @@ struct SignalMapSection: View {
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Color.blue.opacity(0.9))
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                        .background(AppTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.3), lineWidth: 1))
+                        .foregroundColor(AppTheme.accent)
                 }
             }
+            .padding(.top, 4)
             .onAppear { prefill() }
         } label: {
-            Text("信号映射（进阶，14.x）")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
+            Label("信号映射（进阶，14.x）", systemImage: "slider.horizontal.2.square")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(AppTheme.text2)
         }
-        .padding(12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .padding(16)
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
     }
 
     private func prefill() {
@@ -168,7 +147,7 @@ struct SignalMapSection: View {
 
     private func field(_ label: String, _ a: Binding<String>, _ b: Binding<String>? = nil, _ c: Binding<String>? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.system(size: 12)).foregroundColor(.secondary)
+            Text(label).font(.system(size: 12)).foregroundColor(AppTheme.text2)
             HStack(spacing: 8) {
                 textField(a)
                 if let b = b { textField(b) }
@@ -183,7 +162,7 @@ struct SignalMapSection: View {
             .disableAutocorrection(true)
             .font(.system(size: 13, design: .monospaced))
             .padding(8)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(AppTheme.card2, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -202,11 +181,11 @@ struct WifiSection: View {
 
     var body: some View {
         DisclosureGroup {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 textRow("AP 名称", $ssid)
                 textRow("AP 密码（留空不改）", $pass, secret: true)
-                Toggle("隐藏热点", isOn: $hidden).tint(.blue)
-                Divider().opacity(0.2)
+                Toggle("隐藏热点", isOn: $hidden).tint(AppTheme.accent)
+                Divider().foregroundColor(AppTheme.border)
                 textRow("连接 WiFi 名（可选）", $staSsid)
                 textRow("WiFi 密码（可选）", $staPass, secret: true)
                 textRow("主机名（路由器显示）", $host)
@@ -217,19 +196,21 @@ struct WifiSection: View {
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(Color.orange.opacity(0.9))
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                        .background(AppTheme.yellow.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.yellow.opacity(0.3), lineWidth: 1))
+                        .foregroundColor(AppTheme.yellow)
                 }
             }
+            .padding(.top, 4)
             .onAppear { prefill() }
         } label: {
-            Text("WiFi 配置")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
+            Label("WiFi 配置", systemImage: "wifi")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(AppTheme.text2)
         }
-        .padding(12)
-        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+        .padding(16)
+        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
         .confirmationDialog("WiFi 设置将写入并重启设备，确定继续？", isPresented: $showConfirm, titleVisibility: .visible) {
             Button("保存并重启", role: .destructive) {
                 client.saveWifi(ssid: ssid, pass: pass, hidden: hidden,
@@ -250,7 +231,7 @@ struct WifiSection: View {
 
     private func textRow(_ label: String, _ v: Binding<String>, secret: Bool = false) -> some View {
         HStack {
-            Text(label).font(.system(size: 13)).foregroundColor(.secondary)
+            Text(label).font(.system(size: 13)).foregroundColor(AppTheme.text2)
             Spacer()
             TextField(secret ? "留空不改" : "", text: v)
                 .textInputAutocapitalization(.never)
@@ -259,7 +240,7 @@ struct WifiSection: View {
                 .multilineTextAlignment(.trailing)
                 .frame(width: 150)
                 .padding(8)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .background(AppTheme.card2, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }
@@ -274,12 +255,8 @@ struct SystemSection: View {
     @State private var sleepLoaded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("设备与系统")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.leading, 4)
-            VStack(spacing: 8) {
+        AppCard(icon: "D", tint: AppTheme.text2, title: "设备与系统") {
+            VStack(spacing: 10) {
                 row("固件", client.string("fw_version") ?? "--")
                 row("编译时间", client.string("fw_build") ?? "--")
                 row("板子", client.string("board") ?? "--")
@@ -290,40 +267,35 @@ struct SystemSection: View {
                 row("重启次数", "\(client.int("restart_count"))")
                 row("OTA 分区", client.int("ota_partition") >= 0 ? "\(client.int("ota_partition"))" : "--")
                 HStack {
-                    Text("空闲休眠").font(.system(size: 13)).foregroundColor(.secondary)
+                    Text("空闲休眠").font(.system(size: 13)).foregroundColor(AppTheme.text2)
                     Spacer()
                     Stepper(value: sleepBinding, in: 10...3600) {
                         Text(sleepSecs >= 0 ? "\(sleepSecs) 秒" : "--")
                             .font(.system(size: 13, design: .monospaced))
+                            .foregroundColor(AppTheme.text)
                     }
                 }
                 HStack(spacing: 10) {
-                    Button {
-                        confirmRestart = true
-                    } label: {
+                    Button { confirmRestart = true } label: {
                         Text("重启设备")
                             .font(.system(size: 14, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Color.yellow.opacity(0.9))
-                            .foregroundColor(.black)
-                            .cornerRadius(12)
+                            .background(AppTheme.yellow.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.yellow.opacity(0.3), lineWidth: 1))
+                            .foregroundColor(AppTheme.yellow)
                     }
-                    Button {
-                        confirmFormat = true
-                    } label: {
+                    Button { confirmFormat = true } label: {
                         Text("格式化 SD")
                             .font(.system(size: 14, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Color.red.opacity(0.85))
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
+                            .background(AppTheme.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.red.opacity(0.3), lineWidth: 1))
+                            .foregroundColor(AppTheme.red)
                     }
                 }
             }
-            .padding(12)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
             .onAppear { prefillSleep() }
         }
         .confirmationDialog("确定重启板子？", isPresented: $confirmRestart, titleVisibility: .visible) {
@@ -338,9 +310,9 @@ struct SystemSection: View {
 
     private func row(_ k: String, _ v: String) -> some View {
         HStack {
-            Text(k).font(.system(size: 13)).foregroundColor(.secondary)
+            Text(k).font(.system(size: 13)).foregroundColor(AppTheme.text2)
             Spacer()
-            Text(v).font(.system(size: 13, design: .monospaced))
+            Text(v).font(.system(size: 13, design: .monospaced)).foregroundColor(AppTheme.text)
         }
     }
 

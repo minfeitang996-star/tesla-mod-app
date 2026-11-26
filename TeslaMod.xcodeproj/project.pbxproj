@@ -13,6 +13,7 @@
 		AA0000000000000000000023 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000013 /* DashboardView.swift */; };
 		AA0000000000000000000024 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000014 /* ControlsView.swift */; };
 		AA0000000000000000000025 /* SystemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000015 /* SystemView.swift */; };
+		AA0000000000000000000026 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000017 /* Theme.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,6 +25,7 @@
 		AA0000000000000000000014 /* ControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlsView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000015 /* SystemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA0000000000000000000017 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +64,7 @@
 				AA0000000000000000000013 /* DashboardView.swift */,
 				AA0000000000000000000014 /* ControlsView.swift */,
 				AA0000000000000000000015 /* SystemView.swift */,
+				AA0000000000000000000017 /* Theme.swift */,
 				AA0000000000000000000016 /* Info.plist */,
 			);
 			path = TeslaMod;
@@ -142,6 +145,7 @@
 				AA0000000000000000000023 /* DashboardView.swift in Sources */,
 				AA0000000000000000000024 /* ControlsView.swift in Sources */,
 				AA0000000000000000000025 /* SystemView.swift in Sources */,
+				AA0000000000000000000026 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
