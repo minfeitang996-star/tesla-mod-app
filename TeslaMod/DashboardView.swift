@@ -74,8 +74,9 @@ struct DashboardView: View {
                 .padding(.vertical, 16)
                 .background(
                     LinearGradient(colors: active ? [AppTheme.red, AppTheme.red.opacity(0.8)]
-                                                  : [AppTheme.accent, AppTheme.accent.opacity(0.8)]),
-                    cornerRadius: 14)
+                                                  : [AppTheme.accent, AppTheme.accent.opacity(0.8)],
+                                   startPoint: .leading, endPoint: .trailing),
+                    in: RoundedRectangle(cornerRadius: 14))
                 .foregroundColor(active ? .white : .black)
             }
             HStack(spacing: 10) {
