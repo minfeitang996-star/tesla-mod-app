@@ -30,6 +30,8 @@ TeslaMod-iOS/
 │   ├── TeslaModApp.swift
 │   ├── BoardClient.swift
 │   ├── DashboardView.swift
+│   ├── ControlsView.swift
+│   ├── SystemView.swift
 │   └── WebView.swift
 ├── TeslaMod.xcodeproj/
 ├── README.md

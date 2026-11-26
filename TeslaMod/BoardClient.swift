@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-/// 与板子通信：轮询 GET /api/status，POST /api/cmd 发指令。
-/// 鉴权走 Basic Auth（admin / AP 密码）。
+/// 与板子通信：轮询 GET /api/status（1Hz 状态）与 GET /api/aux（黑匣子/能力/画像，慢轮询），
+/// POST /api/cmd 发指令；鉴权走 Basic Auth（admin / AP 密码）。
 @MainActor
 final class BoardClient: ObservableObject {
     @Published var host: String {
@@ -13,12 +13,14 @@ final class BoardClient: ObservableObject {
     }
     @Published var reachable = false
     @Published var status: [String: Any] = [:]
+    @Published var aux: [String: Any] = [:]
     @Published var lastError: String?
 
     private let user = "admin"
     private let pass = "12345678"
     private var session: URLSession!
     private var timer: Timer?
+    private var auxTick = 0
 
     init() {
         let cfg = URLSessionConfiguration.ephemeral
@@ -54,9 +56,14 @@ final class BoardClient: ObservableObject {
     private func startPolling() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                self?.refresh()
+                self?.auxTick += 1
+                if self?.auxTick ?? 0 % 3 == 0 { self?.refreshAux() }
+            }
         }
         refresh()
+        refreshAux()
     }
 
     func refresh() {
@@ -86,7 +93,21 @@ final class BoardClient: ObservableObject {
         }.resume()
     }
 
-    // MARK: - 指令
+    func refreshAux() {
+        guard let u = url("/api/aux") else { return }
+        var req = URLRequest(url: u)
+        authorized(&req)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        session.dataTask(with: req) { [weak self] data, _, _ in
+            DispatchQueue.main.async {
+                guard let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+                self?.aux = obj
+            }
+        }.resume()
+    }
+
+    // MARK: - 指令与动作
 
     func send(_ cmd: String, _ value: Any?) {
         guard let u = url("/api/cmd") else { return }
@@ -102,6 +123,45 @@ final class BoardClient: ObservableObject {
                 self?.refresh()
             }
         }.resume()
+    }
+
+    /// 通用 GET 动作（如 /restart）。
+    func getAction(_ path: String) {
+        guard let u = url(path) else { return }
+        var req = URLRequest(url: u)
+        authorized(&req)
+        session.dataTask(with: req) { _, _, _ in
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+        }.resume()
+    }
+
+    /// 通用 POST 动作（如 /sdformat）。
+    func postAction(_ path: String) {
+        guard let u = url(path) else { return }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        authorized(&req)
+        session.dataTask(with: req) { _, _, _ in
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+        }.resume()
+    }
+
+    func saveWifi(ssid: String, pass: String, hidden: Bool,
+                   staSsid: String, staPass: String, host: String) {
+        var body: [String: Any] = [
+            "ssid": ssid,
+            "pass": pass.isEmpty ? "***" : pass,
+            "hidden": hidden,
+            "sta_ssid": staSsid,
+            "sta_pass": staPass.isEmpty ? "***" : staPass,
+            "host": host
+        ]
+        if staSsid.isEmpty { body["sta_pass"] = "" }
+        send("wifi_cfg", body)
+    }
+
+    func saveSigCsv(_ csv: String) {
+        send("sig_cfg", csv)
     }
 
     // MARK: - 状态取值（容错）
@@ -128,5 +188,9 @@ final class BoardClient: ObservableObject {
 
     func array(_ key: String) -> [Any] {
         status[key] as? [Any] ?? []
+    }
+
+    func auxDict(_ key: String) -> [String: Any] {
+        aux[key] as? [String: Any] ?? [:]
     }
 }
