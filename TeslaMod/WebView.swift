@@ -2,9 +2,29 @@ import SwiftUI
 import UIKit
 import WebKit
 
+/// 完整板子网页（黑匣子 / OTA / WiFi / 进阶信号配置等都在这里）。
+struct WebPanelView: View {
+    @ObservedObject var client: BoardClient
+
+    private var url: URL {
+        var h = client.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if h.isEmpty { h = "192.168.4.1" }
+        if !h.hasPrefix("http://") && !h.hasPrefix("https://") {
+            h = "http://" + h
+        }
+        return URL(string: h) ?? URL(string: "http://192.168.4.1/")!
+    }
+
+    var body: some View {
+        NavigationStack {
+            BoardWebView(url: url)
+                .navigationTitle("网页面板")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 /// 直连板子 Web 控制台的 WKWebView 壳。
-/// 板子 Web 页面 / HTTP 接口在 80 端口，WebSocket 在 81 端口，
-/// 页面内部按 location.hostname 自动取 WS 地址，所以这里只要打开根地址即可。
 struct BoardWebView: UIViewRepresentable {
     let url: URL
 
@@ -42,7 +62,6 @@ struct BoardWebView: UIViewRepresentable {
             self.parent = parent
         }
 
-        // 处理板子弹出的 HTTP Basic 认证，自动填上 admin / 密码。
         func webView(_ webView: WKWebView,
                      didReceive challenge: URLAuthenticationChallenge,
                      completionHandler: @escaping (URLSession.AuthChallengeDisposition,
@@ -59,14 +78,12 @@ struct BoardWebView: UIViewRepresentable {
             }
         }
 
-        // 所有跳转都留在壳内打开，不跳系统浏览器。
         func webView(_ webView: WKWebView,
                      decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             decisionHandler(.allow)
         }
 
-        // 兼容页面里的 alert / confirm 弹窗。
         func webView(_ webView: WKWebView,
                      runJavaScriptAlertPanelWithMessage message: String,
                      initiatedByFrame frame: WKFrameInfo,

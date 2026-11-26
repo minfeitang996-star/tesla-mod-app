@@ -4,10 +4,11 @@
 
 ## 形态
 
-- 原生 SwiftUI 工程，内嵌 `WKWebView` 壳，直连板子 `http://192.168.4.1/`。
-- 板子 Web 页面、HTTP 接口（80）、WebSocket（81）都沿用固件自带页面，App 只做壳，不改控制逻辑。
-- 已放行本地 HTTP（ATS 任意加载）、深色模式、竖屏；Basic Auth 自动填 `admin` / 板子 WiFi 密码。
-- 默认地址 `192.168.4.1`，顶栏可改成 STA 模式下板子分到的其他地址。
+- 原生 SwiftUI 双标签：**主控**为原生面板，直连 `GET /api/status`、`POST /api/cmd`；**网页**标签保留板子完整 Web 控制台。
+- 主控页实时显示车辆/AP/硬件/帧速、CAN 统计、BMS、胎压；常用与进阶开关、动力模式、硬件覆盖原生直控。
+- 网页标签直连 `http://192.168.4.1/`，黑匣子 / OTA / WiFi / 进阶信号配置等仍走固件自带页面。
+- 已放行本地 HTTP（ATS 任意加载）、深色模式；Basic Auth 自动填 `admin` / 板子 WiFi 密码。
+- 默认地址 `192.168.4.1`，主控页顶栏可改成 STA 模式下板子分到的其他地址。
 
 ## 前置条件
 
@@ -27,6 +28,8 @@ TeslaMod-iOS/
 ├── TeslaMod/
 │   ├── Info.plist
 │   ├── TeslaModApp.swift
+│   ├── BoardClient.swift
+│   ├── DashboardView.swift
 │   └── WebView.swift
 ├── TeslaMod.xcodeproj/
 ├── README.md

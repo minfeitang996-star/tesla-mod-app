@@ -9,12 +9,16 @@
 /* Begin PBXBuildFile section */
 		AA0000000000000000000020 /* TeslaModApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000010 /* TeslaModApp.swift */; };
 		AA0000000000000000000021 /* WebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000011 /* WebView.swift */; };
+		AA0000000000000000000022 /* BoardClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000012 /* BoardClient.swift */; };
+		AA0000000000000000000023 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000013 /* DashboardView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000005 /* TeslaMod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TeslaMod.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000010 /* TeslaModApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeslaModApp.swift; sourceTree = "<group>"; };
 		AA0000000000000000000011 /* WebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000012 /* BoardClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardClient.swift; sourceTree = "<group>"; };
+		AA0000000000000000000013 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -50,6 +54,8 @@
 			children = (
 				AA0000000000000000000010 /* TeslaModApp.swift */,
 				AA0000000000000000000011 /* WebView.swift */,
+				AA0000000000000000000012 /* BoardClient.swift */,
+				AA0000000000000000000013 /* DashboardView.swift */,
 				AA0000000000000000000016 /* Info.plist */,
 			);
 			path = TeslaMod;
@@ -126,6 +132,8 @@
 			files = (
 				AA0000000000000000000020 /* TeslaModApp.swift in Sources */,
 				AA0000000000000000000021 /* WebView.swift in Sources */,
+				AA0000000000000000000022 /* BoardClient.swift in Sources */,
+				AA0000000000000000000023 /* DashboardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
