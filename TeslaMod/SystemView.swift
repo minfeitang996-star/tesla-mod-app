@@ -260,6 +260,7 @@ struct SystemSection: View {
                 row("固件", client.string("fw_version") ?? "--")
                 row("编译时间", client.string("fw_build") ?? "--")
                 row("板子", client.string("board") ?? "--")
+                row("主板温度", chipTempText, color: chipTempColor)
                 row("运行时长", uptimeText)
                 row("WiFi 客户端", "\(client.int("wifi_clients"))")
                 row("空闲内存", client.int("heap_free") >= 0 ? "\(client.int("heap_free")) B" : "--")
@@ -378,6 +379,20 @@ struct SystemSection: View {
         let stage = lp["stage"] as? String ?? ""
         let slow = (lp["slow"] as? NSNumber)?.intValue ?? 0
         return String(format: "%.1f ms · %@ · 慢帧 %d", ms, stage, slow)
+    }
+
+    private var chipTemp: Double? { client.double("chip_temp_c") }
+
+    private var chipTempText: String {
+        guard let t = chipTemp else { return "--" }
+        return String(format: "%.1f ℃", t)
+    }
+
+    private var chipTempColor: Color {
+        guard let t = chipTemp else { return AppTheme.text }
+        if t >= 75 { return AppTheme.red }
+        if t >= 60 { return AppTheme.yellow }
+        return AppTheme.accent
     }
 
     private var uptimeText: String {
