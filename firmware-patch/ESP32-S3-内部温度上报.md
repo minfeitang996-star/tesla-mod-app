@@ -92,7 +92,12 @@ j += "\"heap_min\":";      j += (uint32_t)ESP.getMinFreeHeap();    j += ',';
 #endif
 ```
 
-## 编译与烧录
+## 自动补丁脚本与云端编译
+
+- `apply-chip-temp-patch.py`：把上面三处改动自动写入固件源码，可重复执行；已存在 `chip_temp_c` 时不会重复打补丁。
+- `.github/workflows/build-firmware-temp.yml`：手动触发的云端固件编译流程，拉取上游固件提交 `a0aa1ec`，运行补丁脚本，编译 `waveshare-s3-can` 环境，并上传 `firmware.bin`（Web OTA）与 `firmware-merged.bin`（USB 全量烧录）。
+
+## 本地编译与烧录
 
 在固件 `esp32/` 目录下使用 PlatformIO：
 
@@ -123,4 +128,4 @@ App v10 已按 `chip_temp_c` 预留显示位：
 
 ## 备注
 
-当前本地 Windows 环境没有 PlatformIO / ESP32 编译链，本补丁只整理源码改法；App 可先出包，固件温度字段需在固件编译环境生成新镜像并烧录后才会有数值。
+当前本地 Windows 环境没有 PlatformIO / ESP32 编译链；固件镜像优先由 `.github/workflows/build-firmware-temp.yml` 在云端编译。在新固件烧录前，App 这一行为 `--`，不影响原有功能。
