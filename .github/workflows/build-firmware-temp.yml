@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hypery11/flipper-tesla-fsd
-          ref: a0aa1ec
+          ref: a0aa1ec347a9057d04d8f740923ea4d0b49b2556
           path: firmware
 
       - name: Apply ESP32-S3 temperature patch

@@ -95,7 +95,7 @@ j += "\"heap_min\":";      j += (uint32_t)ESP.getMinFreeHeap();    j += ',';
 ## 自动补丁脚本与云端编译
 
 - `apply-chip-temp-patch.py`：把上面三处改动自动写入固件源码，可重复执行；已存在 `chip_temp_c` 时不会重复打补丁。
-- `.github/workflows/build-firmware-temp.yml`：手动触发的云端固件编译流程，拉取上游固件提交 `a0aa1ec`，运行补丁脚本，编译 `waveshare-s3-can` 环境，并上传 `firmware.bin`（Web OTA）与 `firmware-merged.bin`（USB 全量烧录）。
+- `.github/workflows/build-firmware-temp.yml`：手动触发的云端固件编译流程，拉取上游固件提交 `a0aa1ec347a9057d04d8f740923ea4d0b49b2556`，运行补丁脚本，编译 `waveshare-s3-can` 环境，并上传 `firmware.bin`（Web OTA）与 `firmware-merged.bin`（USB 全量烧录）。
 
 ## 本地编译与烧录
 
