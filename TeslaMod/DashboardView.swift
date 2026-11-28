@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DashboardView: View {
     @ObservedObject var client: BoardClient
@@ -13,6 +14,7 @@ struct DashboardView: View {
             VStack(spacing: 14) {
                 header
                 activateCard
+                gearWheelCard
                 boardStatusCard
                 overviewCard
                 batteryCard
@@ -125,6 +127,109 @@ struct DashboardView: View {
         .padding(16)
         .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
+    }
+
+    // MARK: - 挡位滚轮（上滚 D / 下滚 R / 长按 P）
+
+    private var gearNow: Int { client.int("gear") }
+
+    private var gearLetter: String {
+        switch gearNow {
+        case 1: return "P"
+        case 2: return "R"
+        case 3: return "N"
+        case 4: return "D"
+        default: return "--"
+        }
+    }
+
+    private var gearLetterColor: Color {
+        switch gearNow {
+        case 1: return AppTheme.red
+        case 2: return AppTheme.blue
+        case 4: return AppTheme.accent
+        default: return AppTheme.text
+        }
+    }
+
+    private var gearSpeed: Double? {
+        (client.dict("perf")["speed"] as? NSNumber)?.doubleValue
+    }
+
+    private var gearSpeedText: String {
+        guard let s = gearSpeed else { return "车速 --" }
+        return String(format: "车速 %.0f km/h", s)
+    }
+
+    private var gearHint: String {
+        if !active { return "未激活：点上方「激活」后板子才会发送挡位" }
+        guard let s = gearSpeed else {
+            return "没收到车速帧 0x257，静止判定不可用 → 换挡请求会被拒绝"
+        }
+        if s > 1.5 { return String(format: "车速 %.0f km/h，未静止 → 换挡请求会被拒绝", s) }
+        return "已停稳，可以滚挡（上滚 D · 下滚 R · 长按 P）"
+    }
+
+    private var gearLastText: String? {
+        let age = client.int("gear_age_ms")
+        guard age >= 0, age < 15000 else { return nil }
+        let name: String
+        switch client.int("gear_code") {
+        case 0: name = "已发出 0x229 挡杆脉冲"
+        case 1: name = "拒绝：车辆未静止"
+        case 2: name = "拒绝：发送被禁用"
+        case 3: name = "拒绝：总线没收到 0x229"
+        case 4: name = "超时：脉冲没发完"
+        case 5: name = "拒绝：P 档缺按压帧"
+        case 6: name = "忙：另一个挡位序列在跑"
+        default: name = "未知结果"
+        }
+        let secs = age / 1000
+        return "上次 \(secs < 1 ? "刚" : "\(secs)s 前")：\(name)"
+    }
+
+    private var gearWheelCard: some View {
+        AppCard(icon: "G", tint: AppTheme.accent, title: "挡位滚轮") {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(gearLetter)
+                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .foregroundColor(gearLetterColor)
+                    Text("当前挡位")
+                        .font(.system(size: 11))
+                        .foregroundColor(AppTheme.text3)
+                    Text(gearSpeedText)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(AppTheme.text2)
+                }
+                Spacer(minLength: 4)
+                GearWheelControl(enabled: active) { action in
+                    sendGear(action)
+                }
+                .frame(width: 118)
+            }
+            Text(gearHint)
+                .font(.system(size: 11))
+                .foregroundColor(active && (gearSpeed ?? -1) <= 1.5 ? AppTheme.accent : AppTheme.yellow)
+                .fixedSize(horizontal: false, vertical: true)
+            if let last = gearLastText {
+                Text(last)
+                    .font(.system(size: 11))
+                    .foregroundColor(AppTheme.text3)
+            }
+        }
+    }
+
+    private func sendGear(_ action: GearAction) {
+        guard active else { return }
+        let value: Int
+        switch action {
+        case .drive: value = 1      // D，0x229 full down
+        case .reverse: value = 2    // R，0x229 full up
+        case .park: value = 3       // P，固件暂不支持（0x229 无按压位）
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        client.send("gear", value)
     }
 
     // MARK: - 板载状态（温度 / 运行时长置顶）
@@ -331,5 +436,107 @@ struct DashboardView: View {
             .foregroundColor(AppTheme.text3)
             .multilineTextAlignment(.center)
             .padding(8)
+    }
+}
+
+// MARK: - 滚轮控件
+
+private enum GearAction {
+    case drive
+    case reverse
+    case park
+}
+
+/// 一条竖直滚轮：向上滑 = D，向下滑 = R，按住 0.9 s 不动 = P（发 3，由固件裁定是否支持）。
+/// 只用单个 DragGesture（minimumDistance 0）实现，避免长按与拖拽手势互相抢事件。
+private struct GearWheelControl: View {
+    let enabled: Bool
+    let onAction: (GearAction) -> Void
+
+    @State private var tracking = false
+    @State private var didTrigger = false
+    @State private var dragY: CGFloat = 0
+    @State private var token = 0
+
+    private let pull: CGFloat = 42
+    private let holdNanos: UInt64 = 900_000_000
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(AppTheme.card2)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(AppTheme.border, lineWidth: 1)
+            VStack(spacing: 8) {
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(arrowColor(up: true))
+                Capsule().fill(AppTheme.border).frame(width: 2, height: 12)
+                knob
+                Capsule().fill(AppTheme.border).frame(width: 2, height: 12)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(arrowColor(up: false))
+            }
+            .padding(.vertical, 12)
+        }
+        .frame(height: 190)
+        .contentShape(Rectangle())
+        .opacity(enabled ? 1 : 0.5)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if !enabled { return }
+                    if !tracking {
+                        tracking = true
+                        didTrigger = false
+                        armHold()
+                    }
+                    dragY = v.translation.height
+                    if !didTrigger && abs(dragY) >= pull {
+                        didTrigger = true
+                        token += 1
+                        onAction(dragY < 0 ? .drive : .reverse)
+                    }
+                }
+                .onEnded { _ in
+                    tracking = false
+                    didTrigger = false
+                    dragY = 0
+                    token += 1
+                }
+        )
+    }
+
+    private var knob: some View {
+        ZStack {
+            Circle()
+                .fill(AppTheme.accent.opacity(didTrigger ? 0.30 : 0.16))
+                .frame(width: 64, height: 64)
+            Circle()
+                .stroke(AppTheme.accent.opacity(0.45), lineWidth: 1)
+                .frame(width: 64, height: 64)
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(AppTheme.accent)
+        }
+        .offset(y: max(-14, min(14, dragY * 0.3)))
+        .animation(.interactiveSpring(), value: dragY)
+    }
+
+    private func arrowColor(up: Bool) -> Color {
+        if up { return dragY < -pull ? AppTheme.accent : AppTheme.text3 }
+        return dragY > pull ? AppTheme.blue : AppTheme.text3
+    }
+
+    private func armHold() {
+        token += 1
+        let mine = token
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: holdNanos)
+            guard mine == token, tracking, !didTrigger else { return }
+            didTrigger = true
+            onAction(.park)
+        }
     }
 }
