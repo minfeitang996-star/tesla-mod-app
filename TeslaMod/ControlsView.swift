@@ -174,7 +174,7 @@ struct ControlsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Picker("硬件识别", selection: Binding(
-                        get: { client.int("hw_override") },
+                        get: { client.int("hw_override") >= 0 ? client.int("hw_override") : 0 },
                         set: { client.send("hw_override", $0) }
                     )) {
                         Text("自动检测").tag(0)
@@ -190,7 +190,7 @@ struct ControlsView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Picker("动力模式", selection: Binding(
-                        get: { client.int("accel_mode") },
+                        get: { client.int("accel_mode") >= 0 ? client.int("accel_mode") : 0 },
                         set: { client.send("accel_mode", $0) }
                     )) {
                         ForEach(0..<4) { i in Text(["关闭", "轻松", "标准", "运动"][i]).tag(i) }

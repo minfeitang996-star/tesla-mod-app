@@ -260,13 +260,11 @@ struct SystemSection: View {
                 row("固件", client.string("fw_version") ?? "--")
                 row("编译时间", client.string("fw_build") ?? "--")
                 row("板子", client.string("board") ?? "--")
-                row("主板温度", chipTempText, color: chipTempColor)
-                row("运行时长", uptimeText)
-                row("WiFi 客户端", "\(client.int("wifi_clients"))")
+                row("WiFi 客户端", countText(client.int("wifi_clients")))
                 row("空闲内存", client.int("heap_free") >= 0 ? "\(client.int("heap_free")) B" : "--")
                 row("堆最小", client.int("heap_min") >= 0 ? "\(client.int("heap_min")) B" : "--")
                 row("栈剩余", client.int("stack_free") >= 0 ? "\(client.int("stack_free")) B" : "--")
-                row("重启次数", "\(client.int("restart_count"))")
+                row("重启次数", countText(client.int("restart_count")))
                 row("上次重启", reasonText, color: reasonColor)
                 row("供电判定", verdictText, color: verdictColor)
                 row("最长循环", loopText)
@@ -319,6 +317,10 @@ struct SystemSection: View {
             Spacer()
             Text(v).font(.system(size: 13, design: .monospaced)).foregroundColor(color)
         }
+    }
+
+    private func countText(_ value: Int) -> String {
+        value >= 0 ? "\(value)" : "--"
     }
 
     private var sleepBinding: Binding<Int> {
@@ -379,26 +381,5 @@ struct SystemSection: View {
         let stage = lp["stage"] as? String ?? ""
         let slow = (lp["slow"] as? NSNumber)?.intValue ?? 0
         return String(format: "%.1f ms · %@ · 慢帧 %d", ms, stage, slow)
-    }
-
-    private var chipTemp: Double? { client.double("chip_temp_c") }
-
-    private var chipTempText: String {
-        guard let t = chipTemp else { return "--" }
-        return String(format: "%.1f ℃", t)
-    }
-
-    private var chipTempColor: Color {
-        guard let t = chipTemp else { return AppTheme.text }
-        if t >= 75 { return AppTheme.red }
-        if t >= 60 { return AppTheme.yellow }
-        return AppTheme.accent
-    }
-
-    private var uptimeText: String {
-        let s = client.int("uptime_s")
-        guard s >= 0 else { return "--" }
-        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
-        return String(format: "%02d:%02d:%02d", h, m, sec)
     }
 }

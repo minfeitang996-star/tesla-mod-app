@@ -13,6 +13,7 @@ struct DashboardView: View {
             VStack(spacing: 14) {
                 header
                 activateCard
+                boardStatusCard
                 overviewCard
                 batteryCard
                 tpmsCard
@@ -126,6 +127,64 @@ struct DashboardView: View {
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
     }
 
+    // MARK: - 板载状态（温度 / 运行时长置顶）
+
+    private var boardStatusCard: some View {
+        AppCard(icon: "D", tint: AppTheme.accent, title: "板载状态") {
+            HStack(spacing: 12) {
+                StatTile(value: chipTempText, label: "主板温度", tone: chipTempColor)
+                StatTile(value: uptimeText, label: "运行时长")
+            }
+            HStack(spacing: 8) {
+                Text(boardSubtitle)
+                    .font(.system(size: 11))
+                    .foregroundColor(AppTheme.text3)
+                Spacer()
+                if let msg = client.lastError, !client.reachable {
+                    Text(msg)
+                        .font(.system(size: 11))
+                        .foregroundColor(AppTheme.red)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private var boardSubtitle: String {
+        let fw = client.string("fw_version") ?? "--"
+        let board = client.string("board") ?? "--"
+        return "固件 \(fw) · \(board)"
+    }
+
+    private var chipTemp: Double? { client.double("chip_temp_c") }
+
+    private var chipTempText: String {
+        guard let t = chipTemp else { return "--" }
+        return String(format: "%.1f ℃", t)
+    }
+
+    private var chipTempColor: Color {
+        guard let t = chipTemp else { return AppTheme.text }
+        if t >= 75 { return AppTheme.red }
+        if t >= 60 { return AppTheme.yellow }
+        return AppTheme.accent
+    }
+
+    private var uptimeText: String {
+        let s = client.int("uptime_s")
+        guard s >= 0 else { return "--" }
+        let day = s / 86400
+        let hour = (s % 86400) / 3600
+        let minute = (s % 3600) / 60
+        let second = s % 60
+        let hms = String(format: "%02d:%02d:%02d", hour, minute, second)
+        return day > 0 ? "\(day)天 \(hms)" : hms
+    }
+
+    private func countText(_ value: Int) -> String {
+        value >= 0 ? "\(value)" : "--"
+    }
+
     // MARK: - 总览
 
     private var hwName: String {
@@ -192,7 +251,7 @@ struct DashboardView: View {
                 StatTile(value: (tmin != nil && tmax != nil) ? "\(tmin!.intValue)~ \(tmax!.intValue)" : "--",
                          label: "温度 ℃")
             }
-            Text("帧来源 HV \(client.int("bms_hv_seen")) · SOC \(client.int("bms_soc_seen")) · 热 \(client.int("bms_thermal_seen"))")
+            Text("帧来源 HV \(countText(client.int("bms_hv_seen"))) · SOC \(countText(client.int("bms_soc_seen"))) · 热 \(countText(client.int("bms_thermal_seen")))")
                 .font(.system(size: 11)).foregroundColor(AppTheme.text3)
         }
     }
@@ -248,17 +307,17 @@ struct DashboardView: View {
                         .foregroundColor(AppTheme.text2)
                 })) {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                StatTile(value: "\(client.int("rx_count"))", label: "接收帧")
-                StatTile(value: "\(client.int("tx_count"))", label: "发送帧")
-                StatTile(value: "\(client.int("tx_modified"))", label: "改写帧")
+                StatTile(value: countText(client.int("rx_count")), label: "接收帧")
+                StatTile(value: countText(client.int("tx_count")), label: "发送帧")
+                StatTile(value: countText(client.int("tx_modified")), label: "改写帧")
                 StatTile(value: client.string("fps") ?? "--", label: "帧/秒")
-                StatTile(value: "\(client.int("crc_errors"))", label: "CAN 错误",
+                StatTile(value: countText(client.int("crc_errors")), label: "CAN 错误",
                          tone: client.int("crc_errors") > 0 ? AppTheme.red : AppTheme.text)
-                StatTile(value: "\(client.int("rx_missed_count"))", label: "接收丢失",
+                StatTile(value: countText(client.int("rx_missed_count")), label: "接收丢失",
                          tone: client.int("rx_missed_count") > 0 ? AppTheme.red : AppTheme.text)
-                StatTile(value: "\(client.int("bus_error_count"))", label: "总线错误",
+                StatTile(value: countText(client.int("bus_error_count")), label: "总线错误",
                          tone: client.int("bus_error_count") > 0 ? AppTheme.red : AppTheme.text)
-                StatTile(value: "\(client.int("tx_failed_count"))", label: "发送失败",
+                StatTile(value: countText(client.int("tx_failed_count")), label: "发送失败",
                          tone: client.int("tx_failed_count") > 0 ? AppTheme.red : AppTheme.text)
             }
         }
