@@ -9,6 +9,12 @@ struct DashboardView: View {
     @State private var confirmFormat = false
     @State private var confirmBlackboxDelete = false
 
+    /// 挡位滚轮总开关（App 本地持久化）：关掉后滚轮置灰，不发任何 0x229 挡杆指令。
+    @AppStorage("gearWheelEnabled") private var gearWheelEnabled: Bool = true
+
+    /// 哪个滚轮负责换挡：左滚轮 / 右滚轮（默认右，对应实车右挡杆所在的 0x229）。
+    @AppStorage("gearWheelSide") private var gearWheelSideRaw: String = "右滚轮"
+
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
@@ -162,6 +168,9 @@ struct DashboardView: View {
     }
 
     private var gearHint: String {
+        if !gearWheelEnabled {
+            return "功能已关闭：打开上方开关后才允许滚挡，板子不会收到任何挡位指令"
+        }
         if !active { return "未激活：点上方「激活」后板子才会发送挡位" }
         guard let s = gearSpeed else {
             return "没收到车速帧 0x257，静止判定不可用 → 换挡请求会被拒绝"
@@ -188,8 +197,60 @@ struct DashboardView: View {
         return "上次 \(secs < 1 ? "刚" : "\(secs)s 前")：\(name)"
     }
 
+    private var wheelUsable: Bool { active && gearWheelEnabled }
+
+    private enum WheelSide: String, CaseIterable {
+        case left = "左滚轮"
+        case right = "右滚轮"
+    }
+
+    private var gearWheelSide: WheelSide {
+        WheelSide(rawValue: gearWheelSideRaw) ?? .right
+    }
+
+    private var sideBinding: Binding<WheelSide> {
+        Binding(get: { gearWheelSide }, set: { gearWheelSideRaw = $0.rawValue })
+    }
+
+    private func wheelCell(_ side: WheelSide) -> some View {
+        let bound = gearWheelSide == side
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Text(side.rawValue)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(bound ? AppTheme.accent : AppTheme.text3)
+                if bound {
+                    Text("换挡中")
+                        .font(.system(size: 9, weight: .semibold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(AppTheme.accent.opacity(0.14), in: Capsule())
+                        .foregroundColor(AppTheme.accent)
+                }
+            }
+            GearWheelControl(enabled: wheelUsable && bound, height: 146) { action in
+                sendGear(action)
+            }
+            if !bound {
+                Text("未绑定 · 不换挡")
+                    .font(.system(size: 9))
+                    .foregroundColor(AppTheme.text3)
+            }
+        }
+        .opacity(bound ? 1 : 0.55)
+    }
+
     private var gearWheelCard: some View {
         AppCard(icon: "G", tint: AppTheme.accent, title: "挡位滚轮") {
+            HStack(spacing: 10) {
+                Text(gearWheelEnabled ? "功能已开启" : "功能已关闭")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(gearWheelEnabled ? AppTheme.accent : AppTheme.text3)
+                Spacer(minLength: 4)
+                Toggle("挡位滚轮开关", isOn: $gearWheelEnabled)
+                    .labelsHidden()
+                    .tint(AppTheme.accent)
+            }
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(gearLetter)
@@ -202,15 +263,22 @@ struct DashboardView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(AppTheme.text2)
                 }
-                Spacer(minLength: 4)
-                GearWheelControl(enabled: active) { action in
-                    sendGear(action)
+                Spacer(minLength: 8)
+                Picker("换挡滚轮", selection: sideBinding) {
+                    ForEach(WheelSide.allCases, id: \.self) { side in
+                        Text(side.rawValue).tag(side)
+                    }
                 }
-                .frame(width: 118)
+                .pickerStyle(.segmented)
+                .frame(width: 176)
+            }
+            HStack(spacing: 10) {
+                wheelCell(.left)
+                wheelCell(.right)
             }
             Text(gearHint)
                 .font(.system(size: 11))
-                .foregroundColor(active && (gearSpeed ?? -1) <= 1.5 ? AppTheme.accent : AppTheme.yellow)
+                .foregroundColor(wheelUsable && (gearSpeed ?? -1) <= 1.5 ? AppTheme.accent : AppTheme.yellow)
                 .fixedSize(horizontal: false, vertical: true)
             if let last = gearLastText {
                 Text(last)
@@ -221,7 +289,7 @@ struct DashboardView: View {
     }
 
     private func sendGear(_ action: GearAction) {
-        guard active else { return }
+        guard wheelUsable else { return }
         let value: Int
         switch action {
         case .drive: value = 1      // D，0x229 full down
@@ -451,6 +519,7 @@ private enum GearAction {
 /// 只用单个 DragGesture（minimumDistance 0）实现，避免长按与拖拽手势互相抢事件。
 private struct GearWheelControl: View {
     let enabled: Bool
+    var height: CGFloat = 190
     let onAction: (GearAction) -> Void
 
     @State private var tracking = false
@@ -480,7 +549,7 @@ private struct GearWheelControl: View {
             }
             .padding(.vertical, 12)
         }
-        .frame(height: 190)
+        .frame(height: height)
         .contentShape(Rectangle())
         .opacity(enabled ? 1 : 0.5)
         .gesture(
