@@ -239,7 +239,7 @@ final class BoardClient: ObservableObject {
         otaFailed = false
         otaText = "上传中 0%（\(data.count / 1024) KB）"
 
-        let task = s.uploadTask(with: req, from: body) { [weak self] resp, d, err in
+        let task = s.uploadTask(with: req, from: body) { [weak self] d, resp, err in
             DispatchQueue.main.async { self?.finishOta(resp: resp, data: d, error: err) }
         }
         task.resume()
