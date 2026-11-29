@@ -59,6 +59,11 @@ struct ControlsView: View {
                 switchList(engage)
             }
             trackCard
+            AppCard(icon: "灯", tint: AppTheme.blue, title: "板载状态灯（联动）") {
+                row(label: "联动灯（呼吸）",
+                    desc: "指板子上那颗方形 RGB 灯。开 = 按状态呼吸/常亮；关 = 灯全灭，不影响任何功能，重启后仍记住选择（固件 v12.2 起）。\n灯语：蓝灯慢呼吸（约 3 秒一轮）= 已连上、在监听、还没往车上发帧；绿灯常亮 = 正在往车上发帧（已激活）；红灯快呼吸（约 1 秒一轮）= 一直收不到车上 CAN 数据，先查 13/14 有没有接反；黄灯常亮 = 正在 OTA；白灯常亮 = 工厂复位已武装。",
+                    isOn: binding("led_ui", "led_ui"))
+            }
             AppCard(icon: "3", tint: AppTheme.text2, title: "底层 / 实验") {
                 switchList(lowLevel)
             }
