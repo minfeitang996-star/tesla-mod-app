@@ -22,12 +22,16 @@ import sys
 
 LED_H_DECLS = """
 // ── On-board RGB status LED ("breathing") ────────────────────────────────────
-#define LED_BREATH_SLOW_MS  3200u   // idle / listen-only, has CAN traffic
-#define LED_BREATH_FAST_MS   900u   // no CAN traffic (wiring fault)
+#define LED_BREATH_SLOW_MS  3200u   // on line, no CAN traffic yet (blue)
+#define LED_BREATH_MID_MS   1800u   // CAN traffic present, not transmitting (blue)
+#define LED_BREATH_FAST_MS   900u   // traffic was there, now lost (red)
 void led_breath(LedColor color, uint32_t period_ms);
 void led_tick(uint32_t now_ms);
 bool led_ui_enabled();
 void led_ui_set_enabled(bool on);
+void led_set_pin(int pin);          // runtime pin, persisted in NVS "ledui"/"pin"
+int  led_pin_current();
+void led_test_start(uint32_t ms);   // full-white self test, ignores the on/off switch
 """
 
 LED_CPP_INCLUDES = """#include <Preferences.h>
@@ -37,10 +41,12 @@ LED_CPP_INCLUDES = """#include <Preferences.h>
 # the breath state for every board.
 LED_CPP_GLOBALS = """
 // [LED-UI] breathing state; the on/off flag survives a reboot in NVS "ledui".
-static LedColor g_breath_color  = LED_OFF;
-static uint32_t g_breath_period = 0;
-static uint32_t g_led_last_tick = 0;
-static bool     g_led_ui_on     = true;
+static LedColor g_breath_color   = LED_OFF;
+static uint32_t g_breath_period  = 0;
+static uint32_t g_led_last_tick  = 0;
+static bool     g_led_ui_on      = true;
+static int      g_led_pin        = PIN_LED;
+static uint32_t g_led_test_until = 0;
 """
 
 LED_CPP_BREATH = """
@@ -62,7 +68,7 @@ void led_ui_set_enabled(bool on) {
     g_led_ui_on     = on;
     g_breath_period = 0;
     if (!on) {
-        g_strip.setBrightness(LED_BRIGHT_NORMAL);
+        g_strip.setBrightness(0);
         led_fill(0);
         g_strip.show();
     }
@@ -73,8 +79,40 @@ void led_ui_set_enabled(bool on) {
     }
 }
 
+void led_set_pin(int pin) {
+    if (pin < -1 || pin > 48) pin = -1;      // -1 = detached, no LED driven
+    g_led_pin       = pin;
+    g_breath_period = 0;
+    g_led_test_until = 0;
+    if (pin < 0) {
+        g_strip.setBrightness(0);
+        led_fill(0);
+        g_strip.show();
+    } else {
+        g_strip.setPin((uint8_t)pin);        // rebind the data line at runtime
+        g_strip.begin();
+        g_strip.setBrightness(LED_BRIGHT_NORMAL);
+        led_fill(0);
+        g_strip.show();
+    }
+    Preferences p;
+    if (p.begin("ledui", false)) {
+        p.putInt("pin", pin);
+        p.end();
+    }
+}
+
+int  led_pin_current() { return g_led_pin; }
+
+void led_test_start(uint32_t ms) {
+    g_led_test_until = millis() + (ms ? ms : 3000u);
+    if (g_led_test_until == 0) g_led_test_until = 1;
+    g_led_last_tick = 0;
+}
+
 void led_breath(LedColor color, uint32_t period_ms) {
     if (!g_led_ui_on) return;
+    if (g_led_pin < 0) return;
     if (period_ms == 0) { g_breath_period = 0; return; }
     if (g_breath_color != color || g_breath_period != period_ms) {
         g_breath_color  = color;
@@ -83,7 +121,23 @@ void led_breath(LedColor color, uint32_t period_ms) {
 }
 
 void led_tick(uint32_t now_ms) {
-    if (!g_led_ui_on || g_breath_period == 0) return;
+    // Self test runs on its own, even with the user switch off.
+    if (g_led_test_until != 0) {
+        if ((int32_t)(now_ms - g_led_test_until) >= 0) {
+            g_led_test_until = 0;
+            g_led_last_tick  = 0;
+        } else {
+            if ((uint32_t)(now_ms - g_led_last_tick) < 25u) return;
+            g_led_last_tick = now_ms;
+            if (g_led_pin >= 0) {
+                g_strip.setBrightness(LED_BRIGHT_FULL);
+                led_fill(led_pixel_color(LED_WHITE));
+                g_strip.show();
+            }
+            return;
+        }
+    }
+    if (!g_led_ui_on || g_led_pin < 0 || g_breath_period == 0) return;
     // ~40 Hz is plenty for a breath and keeps the NeoPixel writes cheap.
     if ((uint32_t)(now_ms - g_led_last_tick) < 25u) return;
     g_led_last_tick = now_ms;
@@ -97,18 +151,25 @@ void led_tick(uint32_t now_ms) {
 #else
 bool led_ui_enabled() { return g_led_ui_on; }
 void led_ui_set_enabled(bool on) { g_led_ui_on = on; }
+void led_set_pin(int pin) { g_led_pin = pin; }
+int  led_pin_current() { return g_led_pin; }
+void led_test_start(uint32_t) {}
 void led_breath(LedColor, uint32_t) {}
 void led_tick(uint32_t) {}
 #endif
 """
 
-LED_INIT_LOAD = """    {   // [LED-UI] restore the user's on/off choice (default: on)
+LED_INIT_LOAD = """    {   // [LED-UI] restore the user's on/off choice + LED pin (default: on, env pin)
         Preferences p;
         if (p.begin("ledui", true)) {
             g_led_ui_on = p.getBool("on", true);
+            g_led_pin   = p.getInt("pin", PIN_LED);
             p.end();
         }
     }
+#if !defined(BOARD_TTGO_DISPLAY) && (PIN_LED >= 0)
+    if (g_led_pin >= 0 && g_led_pin != PIN_LED) g_strip.setPin((uint8_t)g_led_pin);
+#endif
 """
 
 LED_SET_CLEAR = """    g_breath_period = 0;   // a flat colour ends any running breath
@@ -133,6 +194,11 @@ UPDATE_LED_OLD = """static void update_led() {
 
 UPDATE_LED_NEW = """static void update_led() {
     FSDState s = state_snapshot();
+    uint32_t now = millis();
+    static bool     ever_rx   = false;   // has the board ever seen a CAN frame?
+    static uint32_t last_seen = 0;
+    if (s.rx_count > 0) { ever_rx = true; last_seen = g_power_last_rx_ms; }
+
     if (!led_ui_enabled()) {          // user switched the LED off in the App
         led_set(LED_OFF);
         return;
@@ -141,21 +207,29 @@ UPDATE_LED_NEW = """static void update_led() {
         led_set(LED_WHITE);           // solid white while reset is armed
         return;
     }
-    if (s.rx_count == 0 && millis() > WIRING_WARN_MS) {
-        led_breath(LED_RED, LED_BREATH_FAST_MS);        // no frames: fast red breath
-    } else if (s.tesla_ota_in_progress) {
+    if (s.tesla_ota_in_progress) {
         led_set(LED_YELLOW);                            // OTA: solid amber
-    } else if (s.op_mode == OpMode_Active) {
+        return;
+    }
+    if (s.op_mode == OpMode_Active) {
         led_set(LED_GREEN);                             // transmitting: solid green
+        return;
+    }
+    bool fresh = ever_rx && (uint32_t)(now - last_seen) < 3000u;
+    if (fresh) {
+        led_breath(LED_BLUE, LED_BREATH_MID_MS);        // car talking: medium blue breath
+    } else if (ever_rx) {
+        led_breath(LED_RED, LED_BREATH_FAST_MS);        // traffic was there, now gone
     } else {
-        led_breath(LED_BLUE, LED_BREATH_SLOW_MS);       // idle / listen: slow blue breath
+        led_breath(LED_BLUE, LED_BREATH_SLOW_MS);       // on line, no frame yet: slow blue
     }
 }"""
 
 WEB_INCLUDE = '#include "led.h"\n'
 
-WEB_JSON = """    // [LED-UI] on-board RGB status LED on/off (user switch, persisted in NVS)
+WEB_JSON = """    // [LED-UI] on-board RGB status LED on/off + pin (user settings, persisted in NVS)
     j += "\\"led_ui\\":";       j += led_ui_enabled() ? "true" : "false";  j += ',';
+    j += "\\"led_pin\\":";      j += led_pin_current();                  j += ',';
 """
 
 WEB_CMD = """    } else if (cmd.is("led_ui")) {
@@ -163,6 +237,18 @@ WEB_CMD = """    } else if (cmd.is("led_ui")) {
         if (cmd.boolean(&enabled)) {
             led_ui_set_enabled(enabled);
             Serial.printf("[Web] LED UI: %s\\n", enabled ? "ON" : "OFF");
+        }
+    } else if (cmd.is("led_pin")) {
+        int pin;
+        if (cmd.integer(&pin)) {
+            led_set_pin(pin);
+            Serial.printf("[Web] LED pin: %d\\n", pin);
+        }
+    } else if (cmd.is("led_test")) {
+        bool go;
+        if (cmd.boolean(&go) && go) {
+            led_test_start(3000u);
+            Serial.printf("[Web] LED test: pin %d for 3 s\\n", led_pin_current());
         }
 """
 

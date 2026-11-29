@@ -43,6 +43,20 @@ struct ControlsView: View {
         .init(label: "退出保护（实验）", desc: "出现中止状态（ABORTING / ABORTED）立即切断所有介入注入，直到干净退出再恢复，减轻方向顿挫。", statusKey: "abort_guard", cmdKey: "abort_guard"),
     ]
 
+    private struct PinDef: Identifiable {
+        let id: Int
+        let name: String
+    }
+
+    /// 可编程 RGB 灯可能接的脚：微雪那块没有灯，YN038 在 48，乐鑫原厂 DevKitC-1 在 38。
+    private let ledPins: [PinDef] = [
+        .init(id: 48, name: "GPIO48（YN038 / DevKitC-1 兼容板）"),
+        .init(id: 46, name: "GPIO46（微雪固件默认）"),
+        .init(id: 38, name: "GPIO38（乐鑫原厂 DevKitC-1）"),
+        .init(id: 2,  name: "GPIO2（SH1.0 外接 WS2812）"),
+        .init(id: -1, name: "关闭（不驱动任何脚）"),
+    ]
+
     private let lowLevel: [SwitchDef] = [
         .init(label: "CAN Dump 录制", desc: "把收到的每一帧按 candump 格式录制到存储；只读，不发送。", statusKey: "can_dump", cmdKey: "dump"),
         .init(label: "Web 服务第二核心（重启生效）", desc: "Web / WebSocket 服务放到核心 0 与 WiFi 栈同跑，网络卡顿不再耽误核心 1 的 CAN；改完需重启生效。", statusKey: "web_second_core", cmdKey: "web_second_core"),
@@ -61,8 +75,15 @@ struct ControlsView: View {
             trackCard
             AppCard(icon: "灯", tint: AppTheme.blue, title: "板载状态灯（联动）") {
                 row(label: "联动灯（呼吸）",
-                    desc: "指板子上那颗方形 RGB 灯。开 = 按状态呼吸/常亮；关 = 灯全灭，不影响任何功能，重启后仍记住选择（固件 v12.2 起）。\n灯语：蓝灯慢呼吸（约 3 秒一轮）= 已连上、在监听、还没往车上发帧；绿灯常亮 = 正在往车上发帧（已激活）；红灯快呼吸（约 1 秒一轮）= 一直收不到车上 CAN 数据，先查 13/14 有没有接反；黄灯常亮 = 正在 OTA；白灯常亮 = 工厂复位已武装。",
+                    desc: "开 = 按状态呼吸/常亮；关 = 灯全灭，不影响任何功能，重启后仍记住选择。\n注意：微雪 RS485-CAN 那块板只有三颗硬连指示灯（PWR 红 / RS485 发绿收蓝 / CAN 有数据闪烁），本身没有可编程 RGB；YN038 这类 DevKitC-1 兼容板的 RGB 在 GPIO48，乐鑫原厂版是 GPIO38。先选对“灯脚”，再点自检。",
                     isOn: binding("led_ui", "led_ui"))
+                ledPinRow
+                ledTestButton
+                Text("灯语：蓝灯慢呼吸（3 秒一轮）= 已连上、在监听、还没收到车上帧；蓝灯中速呼吸（1.8 秒）= 正在收车上 CAN；绿灯常亮 = 正在往车上发帧；红灯快呼吸（0.9 秒）= 之前收到过、现在断了；黄灯常亮 = OTA；白灯常亮 = 工厂复位已武装。")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
             }
             AppCard(icon: "3", tint: AppTheme.text2, title: "底层 / 实验") {
                 switchList(lowLevel)
@@ -128,6 +149,40 @@ struct ControlsView: View {
             get: { (b["enabled"] as? NSNumber)?.boolValue ?? false },
             set: { client.send("blackbox_enable", $0) }
         )
+    }
+
+    // MARK: - 灯的引脚与自检
+
+    private var ledPinRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("灯的数据脚", selection: Binding(
+                get: { client.int("led_pin") },
+                set: { client.send("led_pin", $0) }
+            )) {
+                ForEach(ledPins) { p in
+                    Text(p.name).tag(p.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .foregroundColor(AppTheme.text)
+            Text("改完立即生效并记住，不用重刷固件；选错脚不会坏板子，只是灯不亮。微雪那块三颗灯是硬件直连 CAN/RS485/电源，改这里也没用。")
+                .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+            divider
+        }
+        .padding(.vertical, 10)
+    }
+
+    private var ledTestButton: some View {
+        Button(action: { client.send("led_test", true) }) {
+            Text("灯自检（当前脚全白 3 秒）")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(AppTheme.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.blue.opacity(0.3), lineWidth: 1))
+                .foregroundColor(AppTheme.blue)
+        }
+        .padding(.top, 10)
     }
 
     // MARK: - 赛道模式
