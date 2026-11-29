@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 主控区：全部开关、选择器、赛道滑杆，与固件网页 Controls 一一对应。
 /// 每个选项下方附一行中文说明：开了怎样、关了怎样、注意事项。
 struct ControlsView: View {
     @ObservedObject var client: BoardClient
+    @State private var showingOtaPicker = false
 
     private struct SwitchDef: Identifiable {
         let id = UUID()
@@ -90,6 +92,7 @@ struct ControlsView: View {
                 switchList(lowLevel)
             }
             selectorCard
+            otaCard
         }
     }
 
@@ -293,6 +296,51 @@ struct ControlsView: View {
                     Text("实验性、不持久；只注入 UI 分支提示，停止注入即恢复；未验证，可能成为封号信号，默认关。")
                         .font(.system(size: 12)).foregroundColor(AppTheme.text2)
                 }
+            }
+        }
+    }
+
+    // MARK: - 固件升级（App 内直接上传）
+
+    private var otaCard: some View {
+        AppCard(icon: "6", tint: AppTheme.accent, title: "固件升级（App 内上传）") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("选一个 .bin 固件直接传给板子，不用再开浏览器。传完板子自己重启，等 20 秒再连，回来看「设备与系统」里的版本号变没变。")
+                    .font(.system(size: 12)).foregroundColor(AppTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    showingOtaPicker = true
+                } label: {
+                    Text(client.otaBusy ? "正在上传…" : "选择 .bin 固件并上传")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(AppTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
+                        .foregroundColor(AppTheme.accent)
+                }
+                .disabled(client.otaBusy)
+                if !client.otaText.isEmpty {
+                    Text(client.otaText)
+                        .font(.system(size: 12))
+                        .foregroundColor(client.otaFailed ? .red : AppTheme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("只传 OTA 包（约 1.1 MB 那个）；带 merged 的全量包是给数据线刷的，传上去会校验失败。升级期间板子暂停发帧，别断电、别断 WiFi。")
+                    .font(.system(size: 11.5)).foregroundColor(AppTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 4)
+        }
+        .fileImporter(isPresented: $showingOtaPicker,
+                      allowedContentTypes: [UTType(filenameExtension: "bin") ?? .data, .data],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                if let u = urls.first { client.uploadFirmware(u) }
+            case .failure(let err):
+                client.otaFailed = true
+                client.otaText = "选文件失败：\(err.localizedDescription)"
             }
         }
     }

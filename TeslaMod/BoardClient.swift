@@ -189,6 +189,99 @@ final class BoardClient: ObservableObject {
         send("sig_cfg", csv)
     }
 
+    // MARK: - 固件上传（走固件自带的 /update，传完板子自己重启）
+
+    @Published var otaBusy = false
+    @Published var otaText = ""
+    @Published var otaFailed = false
+
+    private var otaTimer: Timer?
+    private var otaSession: URLSession?
+
+    func uploadFirmware(_ fileURL: URL) {
+        guard !otaBusy else { return }
+        let name = fileURL.lastPathComponent
+        guard name.lowercased().hasSuffix(".bin") else {
+            otaFailed = true; otaText = "只能选 .bin 固件文件"; return
+        }
+        let scoped = fileURL.startAccessingSecurityScopedResource()
+        defer { if scoped { fileURL.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: fileURL) else {
+            otaFailed = true; otaText = "读不到这个文件"; return
+        }
+        if data.count < 32 * 1024 {
+            otaFailed = true; otaText = "文件只有 \(data.count) B，不像 ESP32 固件"; return
+        }
+        guard let u = url("/update") else {
+            otaFailed = true; otaText = "地址不对，先填板子 IP"; return
+        }
+
+        let boundary = "----TeslaModBoundary\(Int(Date().timeIntervalSince1970))"
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"firmware\"; filename=\"\(name)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
+        body.append(data)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        authorized(&req)
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 120
+        cfg.timeoutIntervalForResource = 300
+        let s = URLSession(configuration: cfg)
+        otaSession = s
+
+        otaBusy = true
+        otaFailed = false
+        otaText = "上传中 0%（\(data.count / 1024) KB）"
+
+        let task = s.uploadTask(with: req, from: body) { [weak self] resp, d, err in
+            DispatchQueue.main.async { self?.finishOta(resp: resp, data: d, error: err) }
+        }
+        task.resume()
+
+        otaTimer?.invalidate()
+        otaTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self = self else { return }
+                let p = task.progress.fractionCompleted
+                if p > 0 && p < 0.999 {
+                    self.otaText = "上传中 \(Int(p * 100))%（\(data.count / 1024) KB）"
+                }
+            }
+        }
+    }
+
+    private func finishOta(resp: URLResponse?, data: Data?, error: Error?) {
+        otaTimer?.invalidate()
+        otaTimer = nil
+        otaBusy = false
+        if let error = error {
+            otaFailed = true
+            otaText = "上传失败：\(error.localizedDescription)"
+            return
+        }
+        guard let http = resp as? HTTPURLResponse else {
+            otaFailed = true
+            otaText = "没有收到板子的响应"
+            return
+        }
+        let txt = (data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if http.statusCode == 200 {
+            otaFailed = false
+            otaText = "上传完成：板子正在重启，等 20 秒再连（重连后看版本号对不对）"
+        } else {
+            otaFailed = true
+            otaText = "失败 \(http.statusCode)：\(txt.isEmpty ? "无返回内容" : txt)"
+        }
+        refresh()
+    }
+
     // MARK: - 状态取值（容错）
 
     func bool(_ key: String) -> Bool {
