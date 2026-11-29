@@ -75,11 +75,12 @@ struct ControlsView: View {
             trackCard
             AppCard(icon: "灯", tint: AppTheme.blue, title: "板载状态灯（联动）") {
                 row(label: "联动灯（呼吸）",
-                    desc: "开 = 按状态呼吸/常亮；关 = 灯全灭，不影响任何功能，重启后仍记住选择。\n注意：微雪 RS485-CAN 那块板只有三颗硬连指示灯（PWR 红 / RS485 发绿收蓝 / CAN 有数据闪烁），本身没有可编程 RGB；YN038 这类 DevKitC-1 兼容板的 RGB 在 GPIO48，乐鑫原厂版是 GPIO38。先选对“灯脚”，再点自检。",
+                    desc: "开 = 按状态呼吸；关 = 灯全灭，不影响任何功能，重启后仍记住选择。\n实测：这块板上只有 GPIO48 这颗灯能用（46 / 38 / 2 都点不亮）。",
                     isOn: binding("led_ui", "led_ui"))
                 ledPinRow
                 ledTestButton
-                Text("灯语：蓝灯慢呼吸（3 秒一轮）= 已连上、在监听、还没收到车上帧；蓝灯中速呼吸（1.8 秒）= 正在收车上 CAN；绿灯常亮 = 正在往车上发帧；红灯快呼吸（0.9 秒）= 之前收到过、现在断了；黄灯常亮 = OTA；白灯常亮 = 工厂复位已武装。")
+                ledDemoButton
+                Text("灯语（跟着手机连接走）：绿呼吸 1.5 秒 = 手机连着板子；红慢呼吸 2.6 秒 = 手机断开（App 退了或没连上）；蓝呼吸 1.1 秒 = 正在往车上发帧（已激活）；黄常亮 = OTA；白常亮 = 工厂复位已武装。")
                     .font(.system(size: 12))
                     .foregroundColor(AppTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -165,7 +166,7 @@ struct ControlsView: View {
             }
             .pickerStyle(.menu)
             .foregroundColor(AppTheme.text)
-            Text("改完立即生效并记住，不用重刷固件；选错脚不会坏板子，只是灯不亮。微雪那块三颗灯是硬件直连 CAN/RS485/电源，改这里也没用。")
+            Text("改完立即生效并记住，不用重刷固件。这块板实测只有 GPIO48 点亮；别的脚选了也不亮，属正常。")
                 .font(.system(size: 12)).foregroundColor(AppTheme.text2)
             divider
         }
@@ -173,8 +174,8 @@ struct ControlsView: View {
     }
 
     private var ledTestButton: some View {
-        Button(action: { client.send("led_test", true) }) {
-            Text("灯自检（当前脚全白 3 秒）")
+        Button(action: { client.send("led_test", 1) }) {
+            Text("灯自检（全白 3 秒）")
                 .font(.system(size: 14, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -183,6 +184,19 @@ struct ControlsView: View {
                 .foregroundColor(AppTheme.blue)
         }
         .padding(.top, 10)
+    }
+
+    private var ledDemoButton: some View {
+        Button(action: { client.send("led_test", 2) }) {
+            Text("呼吸演示（白光呼吸 6 秒）")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(AppTheme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.accent.opacity(0.3), lineWidth: 1))
+                .foregroundColor(AppTheme.accent)
+        }
+        .padding(.top, 8)
     }
 
     // MARK: - 赛道模式

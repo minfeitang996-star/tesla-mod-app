@@ -22,16 +22,21 @@ import sys
 
 LED_H_DECLS = """
 // ── On-board RGB status LED ("breathing") ────────────────────────────────────
-#define LED_BREATH_SLOW_MS  3200u   // on line, no CAN traffic yet (blue)
-#define LED_BREATH_MID_MS   1800u   // CAN traffic present, not transmitting (blue)
-#define LED_BREATH_FAST_MS   900u   // traffic was there, now lost (red)
+#define LED_BREATH_SLOW_MS  2600u   // phone NOT linked (red)
+#define LED_BREATH_MID_MS   1500u   // phone linked (green)
+#define LED_BREATH_TX_MS    1100u   // transmitting frames (blue)
+#define LED_BREATH_FAST_MS   800u   // traffic was there, now lost (red)
+#define LED_BREATH_LO          2u   // brightness floor  (2/255, nearly dark)
+#define LED_BREATH_HI         70u   // brightness ceiling (70/255, clearly visible)
 void led_breath(LedColor color, uint32_t period_ms);
 void led_tick(uint32_t now_ms);
 bool led_ui_enabled();
 void led_ui_set_enabled(bool on);
 void led_set_pin(int pin);          // runtime pin, persisted in NVS "ledui"/"pin"
 int  led_pin_current();
-void led_test_start(uint32_t ms);   // full-white self test, ignores the on/off switch
+void led_test_start(uint32_t ms, bool breath);   // ignores the on/off switch
+void led_link_touch();              // called on every App /api/status poll
+bool led_link_online();             // true while the App polled us recently
 """
 
 LED_CPP_INCLUDES = """#include <Preferences.h>
@@ -45,8 +50,9 @@ static LedColor g_breath_color   = LED_OFF;
 static uint32_t g_breath_period  = 0;
 static uint32_t g_led_last_tick  = 0;
 static bool     g_led_ui_on      = true;
-static int      g_led_pin        = PIN_LED;
+static int      g_led_pin        = 48;      // YN038/DevKitC-1: RGB on GPIO48 (worked on this board)
 static uint32_t g_led_test_until = 0;
+static bool     g_led_test_breath = false;
 """
 
 LED_CPP_BREATH = """
@@ -104,9 +110,10 @@ void led_set_pin(int pin) {
 
 int  led_pin_current() { return g_led_pin; }
 
-void led_test_start(uint32_t ms) {
-    g_led_test_until = millis() + (ms ? ms : 3000u);
+void led_test_start(uint32_t ms, bool breath) {
+    g_led_test_until  = millis() + (ms ? ms : 3000u);
     if (g_led_test_until == 0) g_led_test_until = 1;
+    g_led_test_breath = breath;
     g_led_last_tick = 0;
 }
 
@@ -130,7 +137,14 @@ void led_tick(uint32_t now_ms) {
             if ((uint32_t)(now_ms - g_led_last_tick) < 25u) return;
             g_led_last_tick = now_ms;
             if (g_led_pin >= 0) {
-                g_strip.setBrightness(LED_BRIGHT_FULL);
+                uint8_t b = LED_BRIGHT_FULL;
+                if (g_led_test_breath) {
+                    const uint32_t per = LED_BREATH_MID_MS;
+                    float ph  = (float)(now_ms % per) / (float)per;
+                    float tri = (ph < 0.5f) ? (ph * 2.0f) : (1.0f - ph) * 2.0f;
+                    b = (uint8_t)(LED_BREATH_LO + tri * (LED_BREATH_HI - LED_BREATH_LO));
+                }
+                g_strip.setBrightness(b ? b : 1);
                 led_fill(led_pixel_color(LED_WHITE));
                 g_strip.show();
             }
@@ -143,7 +157,7 @@ void led_tick(uint32_t now_ms) {
     g_led_last_tick = now_ms;
     float phase = (float)(now_ms % g_breath_period) / (float)g_breath_period;
     float tri   = (phase < 0.5f) ? (phase * 2.0f) : (1.0f - phase) * 2.0f;
-    uint8_t b   = (uint8_t)(LED_BRIGHT_DIM + tri * (LED_BRIGHT_NORMAL - LED_BRIGHT_DIM));
+    uint8_t b   = (uint8_t)(LED_BREATH_LO + tri * (LED_BREATH_HI - LED_BREATH_LO));
     g_strip.setBrightness(b ? b : 1);
     led_fill(led_pixel_color(g_breath_color));
     g_strip.show();
@@ -153,7 +167,7 @@ bool led_ui_enabled() { return g_led_ui_on; }
 void led_ui_set_enabled(bool on) { g_led_ui_on = on; }
 void led_set_pin(int pin) { g_led_pin = pin; }
 int  led_pin_current() { return g_led_pin; }
-void led_test_start(uint32_t) {}
+void led_test_start(uint32_t, bool) {}
 void led_breath(LedColor, uint32_t) {}
 void led_tick(uint32_t) {}
 #endif
@@ -163,7 +177,7 @@ LED_INIT_LOAD = """    {   // [LED-UI] restore the user's on/off choice + LED pi
         Preferences p;
         if (p.begin("ledui", true)) {
             g_led_ui_on = p.getBool("on", true);
-            g_led_pin   = p.getInt("pin", PIN_LED);
+            g_led_pin   = p.getInt("pin", 48);
             p.end();
         }
     }
@@ -194,42 +208,51 @@ UPDATE_LED_OLD = """static void update_led() {
 
 UPDATE_LED_NEW = """static void update_led() {
     FSDState s = state_snapshot();
-    uint32_t now = millis();
-    static bool     ever_rx   = false;   // has the board ever seen a CAN frame?
-    static uint32_t last_seen = 0;
-    if (s.rx_count > 0) { ever_rx = true; last_seen = g_power_last_rx_ms; }
 
-    if (!led_ui_enabled()) {          // user switched the LED off in the App
+    if (!led_ui_enabled()) {           // user switched the LED off in the App
         led_set(LED_OFF);
         return;
     }
     if (g_factory_reset_armed) {
-        led_set(LED_WHITE);           // solid white while reset is armed
+        led_set(LED_WHITE);            // solid white while reset is armed
         return;
     }
     if (s.tesla_ota_in_progress) {
-        led_set(LED_YELLOW);                            // OTA: solid amber
+        led_set(LED_YELLOW);           // OTA: solid amber
         return;
     }
     if (s.op_mode == OpMode_Active) {
-        led_set(LED_GREEN);                             // transmitting: solid green
+        led_breath(LED_BLUE, LED_BREATH_TX_MS);      // transmitting frames: blue
         return;
     }
-    bool fresh = ever_rx && (uint32_t)(now - last_seen) < 3000u;
-    if (fresh) {
-        led_breath(LED_BLUE, LED_BREATH_MID_MS);        // car talking: medium blue breath
-    } else if (ever_rx) {
-        led_breath(LED_RED, LED_BREATH_FAST_MS);        // traffic was there, now gone
-    } else {
-        led_breath(LED_BLUE, LED_BREATH_SLOW_MS);       // on line, no frame yet: slow blue
+    if (led_link_online()) {
+        led_breath(LED_GREEN, LED_BREATH_MID_MS);    // phone linked: green breath
+        return;
     }
+    led_breath(LED_RED, LED_BREATH_SLOW_MS);         // phone gone: slow red breath
 }"""
 
 WEB_INCLUDE = '#include "led.h"\n'
 
-WEB_JSON = """    // [LED-UI] on-board RGB status LED on/off + pin (user settings, persisted in NVS)
+# Must live after <Arduino.h> (millis()); placed at file scope in web_dashboard.cpp.
+WEB_LINK_FUNCS = """
+// [LED-UI] "phone is linked" signal: the App polls /api/status every 2 s, so
+// every status build refreshes this timestamp. No poll for 5 s = App gone.
+static uint32_t g_led_link_ms = 0;
+void led_link_touch() {
+    g_led_link_ms = millis();
+    if (g_led_link_ms == 0) g_led_link_ms = 1;
+}
+bool led_link_online() {
+    return g_led_link_ms != 0 && (uint32_t)(millis() - g_led_link_ms) < 5000u;
+}
+"""
+
+WEB_JSON = """    led_link_touch();   // [LED-UI] the App just polled us: mark the link alive
+    // [LED-UI] on-board RGB status LED on/off + pin (user settings, persisted in NVS)
     j += "\\"led_ui\\":";       j += led_ui_enabled() ? "true" : "false";  j += ',';
     j += "\\"led_pin\\":";      j += led_pin_current();                  j += ',';
+    j += "\\"led_link\\":";     j += led_link_online() ? "true" : "false"; j += ',';
 """
 
 WEB_CMD = """    } else if (cmd.is("led_ui")) {
@@ -245,10 +268,11 @@ WEB_CMD = """    } else if (cmd.is("led_ui")) {
             Serial.printf("[Web] LED pin: %d\\n", pin);
         }
     } else if (cmd.is("led_test")) {
-        bool go;
-        if (cmd.boolean(&go) && go) {
-            led_test_start(3000u);
-            Serial.printf("[Web] LED test: pin %d for 3 s\\n", led_pin_current());
+        int mode;
+        if (cmd.integer(&mode)) {
+            if (mode == 2)      led_test_start(6000u, true);    // 6 s breathing demo
+            else if (mode == 1) led_test_start(3000u, false);   // 3 s solid white
+            Serial.printf("[Web] LED test mode %d (pin %d)\\n", mode, led_pin_current());
         }
 """
 
@@ -354,6 +378,13 @@ def main() -> int:
         text = text.replace(anchor, anchor + WEB_INCLUDE, 1)
 
     lines = text.splitlines(keepends=True)
+
+    if "led_link_touch" not in text:
+        j = find_line(lines, "#include <Arduino.h>")
+        if j < 0:
+            return fail("web_dashboard.cpp Arduino.h anchor not found")
+        lines.insert(j + 1, WEB_LINK_FUNCS)
+
     i = find_line(lines, "uptime_s;")   # JSON emitter line only (page JS uses d.uptime_s)
     if i < 0:
         return fail("web_dashboard.cpp uptime_s JSON anchor not found")
