@@ -39,8 +39,13 @@ MARKER = "gear_wheel_tick"
 
 MAIN_HELPER = r'''
 // ── Gear wheel (App / web gear request) ──────────────────────────────────────
-// 0x229 (SCCM right stalk) is the only shift request the car reads; the frames
-// below go through the same counter/CRC builder the Continuous AP press uses.
+// 0x229 (SCCM right stalk) is the frame the car reads as a shift request. The
+// board continues the car's own rolling counter when it has one; when the car
+// does not broadcast 0x229 on this bus (observed on some 2021 Model Y builds),
+// the request is still sent: the counter starts from the last cached value (or
+// 0) and steps +1 per frame, and the detent is held for ~400 ms so the car sees
+// a press rather than a single 40 ms blip that its own next frame would cover.
+//
 // Every request is hard-gated on standstill: the car rejects an illegal shift
 // anyway, but the board must never be the one that asks for it mid-drive.
 //
@@ -58,6 +63,9 @@ enum GearWheelResult {
     GearWheel_BadRequest  = 7,
 };
 
+// How long the detent is held: 10 frames * GEAR_SEQUENCE_STEP_MS (40 ms) = 400 ms.
+static constexpr uint8_t GEAR_WHEEL_HOLD_FRAMES = 10;
+
 static volatile int g_gear_wheel_req = 0;      // pending: 1 D, 2 R, 3 P, 4 N
 static int          g_gear_wheel_code = -1;    // last result, -1 = never asked
 static uint32_t     g_gear_wheel_ms = 0;       // when the last request was taken
@@ -73,9 +81,6 @@ int gear_wheel_last_code(void) { return g_gear_wheel_code; }
 uint32_t gear_wheel_last_ms(void) { return g_gear_wheel_ms; }
 
 static void gear_wheel_tick(uint32_t now) {
-    // Finish / timeout of our own sequence. It is paced by the car's own 0x229
-    // arriving on the same bus (see process_frame), so completion shows up as
-    // gear_sequence_active() turning false.
     if (g_gear_wheel_own) {
         if (!gear_sequence_active()) {
             g_gear_wheel_own = false;
@@ -115,15 +120,15 @@ static void gear_wheel_tick(uint32_t now) {
         return;
     }
 
-    // Only a bus that carried the car's own 0x229 within the counter window is
-    // valid: the press has to continue that counter to be accepted.
+    // Prefer a bus whose 0x229 counter is fresh; otherwise fall back to the
+    // configured bus and continue the last counter we ever saw (0 if none).
     int bus = gear_tx_bus_index(g_gear_counter, CAN_ACTIVE_BUS_COUNT,
                                 GEAR_LEVER_TX_BUS_INDEX, now,
                                 GEAR_LEVER_CACHED_COUNTER_MAX_AGE_MS);
-    if (bus < 0) {
-        g_gear_wheel_code = GearWheel_NoRoute;
-        Serial.println("[GEAR] refused: no fresh 0x229 on any bus");
-        return;
+    bool fresh = bus >= 0;
+    if (!fresh) {
+        bus = GEAR_LEVER_TX_BUS_INDEX;
+        if (bus >= CAN_ACTIVE_BUS_COUNT) bus = 0;
     }
 
     uint8_t pos = kind == 1 ? (uint8_t)SIG_GEAR_LEVER_FULL_DOWN
@@ -131,9 +136,15 @@ static void gear_wheel_tick(uint32_t now) {
                             : (uint8_t)SIG_GEAR_LEVER_HALF_DOWN;
 
     g_gear_sequence_bus = (uint8_t)bus;
-    g_gear_sequence[0] = pos;
-    g_gear_sequence[1] = (uint8_t)SIG_GEAR_LEVER_CENTER;
-    g_gear_sequence_len = 2;
+    g_gear_sequence_counter = g_gear_counter[bus].valid ? g_gear_counter[bus].counter : 0u;
+    g_gear_sequence_counter_valid = true;
+
+    uint8_t n = 0;
+    uint8_t hold = GEAR_WHEEL_HOLD_FRAMES;
+    if (hold > (uint8_t)(GEAR_SEQUENCE_MAX - 1)) hold = (uint8_t)(GEAR_SEQUENCE_MAX - 1);
+    for (uint8_t i = 0; i < hold; i++) g_gear_sequence[n++] = pos;
+    g_gear_sequence[n++] = (uint8_t)SIG_GEAR_LEVER_CENTER;
+    g_gear_sequence_len = n;
     g_gear_sequence_index = 0;
     g_gear_sequence_progress_ms = now;
     g_gear_sequence_next_ms = now;
@@ -150,8 +161,11 @@ static void gear_wheel_tick(uint32_t now) {
     g_gear_wheel_own = true;
     g_gear_wheel_arm_ms = now;
     g_gear_wheel_code = GearWheel_Sent;
-    Serial.printf("[GEAR] %s on %s\n", kind == 1 ? "D" : kind == 2 ? "R" : "N",
-                  can_bus_name(bus_id_from_index((uint8_t)bus)));
+    Serial.printf("[GEAR] %s on %s (%s counter, hold %ums)\n",
+                  kind == 1 ? "D" : kind == 2 ? "R" : "N",
+                  can_bus_name(bus_id_from_index((uint8_t)bus)),
+                  fresh ? "car" : "self",
+                  (unsigned)(hold * GEAR_SEQUENCE_STEP_MS));
 }
 '''
 
@@ -248,6 +262,28 @@ def main() -> int:
             return 1
     else:
         print("web_dashboard.cpp status json: already present; skipped.")
+
+    # 序列容量：4 帧 → 12，够放 10 帧按住 + 1 帧回中
+    main_text = main_cpp.read_text(encoding="utf-8")
+    if "GEAR_SEQUENCE_MAX = 4" in main_text:
+        main_cpp.write_text(main_text.replace(
+            "static constexpr uint8_t GEAR_SEQUENCE_MAX = 4;",
+            "static constexpr uint8_t GEAR_SEQUENCE_MAX = 12;", 1), encoding="utf-8")
+        print("main.cpp gear sequence capacity: 4 -> 12")
+    else:
+        print("main.cpp gear sequence capacity: already 12 (or upstream changed); skipped.")
+
+    # Web 第二核心默认开：网页那路不再卡主循环
+    prefs_cpp = fw / "prefs.cpp"
+    if prefs_cpp.is_file():
+        ptext = prefs_cpp.read_text(encoding="utf-8")
+        old = 'g_prefs.getBool("webtask", false)'
+        if old in ptext:
+            prefs_cpp.write_text(ptext.replace(old, 'g_prefs.getBool("webtask", true)', 1),
+                                 encoding="utf-8")
+            print("prefs.cpp web task default: false -> true")
+        else:
+            print("prefs.cpp web task default: already true (or upstream changed); skipped.")
 
     return 0
 
