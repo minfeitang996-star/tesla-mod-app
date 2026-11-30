@@ -1,0 +1,307 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+/// 设置页：主题切换、D/R 左右互换、换挡开关、板子地址、热点记忆、App 内上传固件。
+struct DashSettingsView: View {
+    @ObservedObject var client: BoardClient
+    @ObservedObject var wifi = WifiConnector.shared
+
+    @AppStorage("dash_theme") private var themeID: String = "neon"
+    @AppStorage("dash_swap_lr") private var swapLR: Bool = false
+    @AppStorage("dash_gear_enabled") private var gearEnabled: Bool = true
+
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var hostField = ""
+    @State private var ssidField = ""
+    @State private var passField = ""
+    @State private var showPicker = false
+    @State private var confirmStop = false
+    @State private var hostMsg: String?
+
+    private var theme: DashTheme { DashThemes.theme(themeID) }
+    private var active: Bool { client.int("op_mode") == 1 }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    themeCard
+                    gearCard
+                    boardCard
+                    otaCard
+                    aboutCard
+                }
+                .padding(16)
+            }
+            .background(theme.bgColor.ignoresSafeArea())
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(theme.bgColor, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .foregroundColor(theme.accentColor)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .fileImporter(isPresented: $showPicker,
+                      allowedContentTypes: [.data],
+                      allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                if let u = urls.first { client.uploadFirmware(u) }
+            case .failure:
+                break
+            }
+        }
+        .alert("停用板子？", isPresented: $confirmStop) {
+            Button("取消", role: .cancel) { }
+            Button("停用", role: .destructive) {
+                client.send("mode", nil)
+            }
+        } message: {
+            Text("停用后板子回到监听模式，不再发送任何 EAP / 挡位帧。要恢复再点一次「激活」。")
+        }
+        .onAppear {
+            hostField = client.host
+            ssidField = wifi.ssid
+            passField = wifi.pass
+        }
+    }
+
+    // MARK: - 通用卡片
+
+    private func card<Content: View>(_ title: String,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(theme.text3Color)
+                .tracking(0.08)
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.borderColor, lineWidth: 1))
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .font(.system(size: 14, design: .monospaced))
+            .foregroundColor(theme.textColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // MARK: - 主题
+
+    private var themeCard: some View {
+        card("主题配色") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(DashThemes.all) { t in
+                        Button {
+                            themeID = t.id
+                        } label: {
+                            VStack(spacing: 7) {
+                                HStack(spacing: 4) {
+                                    Circle().fill(t.accentColor).frame(width: 20, height: 20)
+                                    Circle().fill(t.blueColor).frame(width: 13, height: 13)
+                                }
+                                Text(t.name)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(themeID == t.id ? t.textColor : theme.text3Color)
+                            }
+                            .padding(.vertical, 11)
+                            .padding(.horizontal, 13)
+                            .background(t.bgColor, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(themeID == t.id ? t.accentColor : theme.borderColor,
+                                            lineWidth: themeID == t.id ? 2 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 1)
+            }
+        }
+    }
+
+    // MARK: - 换挡
+
+    private var gearCard: some View {
+        card("换挡") {
+            Toggle(isOn: $gearEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("允许换挡")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("关掉后 D / R / P 全部置灰，板子不会收到挡位指令")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            Toggle(isOn: $swapLR) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("D / R 左右互换")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("默认左 D、右 R；觉得反了就打开这个")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(active ? theme.accentColor : theme.text3Color)
+                    .frame(width: 6, height: 6)
+                Text(active ? "板子已激活（重启/熄火后仍保持）" : "板子当前是监听模式")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text2Color)
+                Spacer(minLength: 4)
+                if active {
+                    Button("停用") { confirmStop = true }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(theme.red)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(theme.red.opacity(0.12), in: Capsule())
+                } else {
+                    Button("激活") { client.send("mode", nil) }
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(theme.bgColor)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(theme.accentColor, in: Capsule())
+                }
+            }
+        }
+    }
+
+    // MARK: - 板子
+
+    private var boardCard: some View {
+        card("板子连接") {
+            HStack(spacing: 8) {
+                field("板子 IP", text: $hostField)
+                Button("应用") {
+                    let h = hostField.trimmingCharacters(in: .whitespacesAndNewlines)
+                    client.host = h.isEmpty ? "192.168.4.1" : h
+                    hostMsg = "已切到 \(client.host)，等一秒看连接状态"
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.bgColor)
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(theme.accentColor, in: RoundedRectangle(cornerRadius: 10))
+            }
+            if let msg = hostMsg {
+                Text(msg)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+
+            field("热点名（默认 Tesla-FSD）", text: $ssidField)
+            field("热点密码（默认 12345678）", text: $passField)
+
+            Button {
+                wifi.remember(ssid: ssidField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Tesla-FSD" : ssidField,
+                              pass: passField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "12345678" : passField)
+                wifi.joinBoardWifi()
+            } label: {
+                Text("记住并尝试连接")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(theme.blueColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
+                    .foregroundColor(theme.blueColor)
+            }
+
+            if let m = wifi.message {
+                Text(m)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: - 固件升级
+
+    private var otaCard: some View {
+        card("固件升级（App 内上传）") {
+            Button {
+                showPicker = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(client.otaBusy ? "上传中…" : "选择 .bin 固件并上传")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(theme.accentColor.opacity(client.otaBusy ? 0.08 : 0.16),
+                            in: RoundedRectangle(cornerRadius: 11))
+                .foregroundColor(client.otaBusy ? theme.text3Color : theme.accentColor)
+            }
+            .disabled(client.otaBusy)
+
+            if !client.otaText.isEmpty {
+                Text(client.otaText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(client.otaFailed ? theme.red : theme.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。传完板子自己重启，等 20 秒再连，回来先确认版本号。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: - 关于
+
+    private var aboutCard: some View {
+        card("关于") {
+            HStack {
+                Text("车控仪表")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Spacer()
+                Text("v2.0")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(theme.text3Color)
+            }
+            HStack {
+                Text("包名")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3Color)
+                Spacer()
+                Text("com.teslamod.dash")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(theme.text2Color)
+            }
+            Text("和「车控助手 TeslaMod」是两个独立 App，可以同时装；都连同一块板子 192.168.4.1。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
