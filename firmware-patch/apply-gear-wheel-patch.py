@@ -169,6 +169,62 @@ static void gear_wheel_tick(uint32_t now) {
 }
 '''
 
+SWC_HELPER = r'''
+
+// ── Steering-wheel scroll wheels -> gear ─────────────────────────────────────
+// 0x3C2 VCLEFT_switchStatus, multiplexer 1, carries the two scroll-wheel tick
+// counters: left in byte2 bits[5:0], right in byte3 bits[5:0], both two's
+// complement. One detent is one tick. Rolling up asks for D, rolling down asks
+// for R; the request goes through gear_wheel_request(), so it inherits the
+// standstill interlock, the transmit gate and the 400 ms hold from above.
+static int8_t   g_swc_left  = 0;
+static int8_t   g_swc_right = 0;
+static bool     g_swc_base  = false;
+static uint32_t g_swc_last_ms = 0;
+
+static int swc_signed6(uint8_t raw) {
+    uint8_t v = (uint8_t)(raw & 0x3Fu);
+    return (v & 0x20u) ? (int)v - 64 : (int)v;
+}
+
+static int swc_wrap6(int d) {
+    if (d > 32)  d -= 64;
+    if (d < -32) d += 64;
+    return d;
+}
+
+static void gear_wheel_poll_swc(const CanFrame *frame, uint32_t now_ms) {
+    if (frame->dlc < 4) return;
+    if ((frame->data[0] & 0x03u) != 1u) return;   // mux 1 = steering-wheel switches
+    int left  = swc_signed6(frame->data[2]);
+    int right = swc_signed6(frame->data[3]);
+    if (!g_swc_base) {
+        g_swc_left = (int8_t)left;
+        g_swc_right = (int8_t)right;
+        g_swc_base = true;
+        return;
+    }
+    int dl = swc_wrap6(left - (int)g_swc_left);
+    int dr = swc_wrap6(right - (int)g_swc_right);
+    g_swc_left = (int8_t)left;
+    g_swc_right = (int8_t)right;
+    if (dl == 0 && dr == 0) return;
+
+    // A wheel that reports "ticks since resting" falls back to zero after a
+    // detent; treat that return as the end of the gesture, not a shift the
+    // other way. (A car that reports a running tally never sits at 0 here.)
+    if ((left == 0 && dl < 0) || (right == 0 && dr < 0)) return;
+    if (dl > 4 || dl < -4 || dr > 4 || dr < -4) return;   // fast spin / bogus
+
+    int dir = (dl != 0) ? (dl > 0 ? 1 : -1) : (dr > 0 ? 1 : -1);
+    if ((uint32_t)(now_ms - g_swc_last_ms) < 500u && g_swc_last_ms != 0u) return;
+    g_swc_last_ms = now_ms;
+    gear_wheel_request(dir > 0 ? 1 : 2);   // 1 = D (roll up), 2 = R (roll down)
+    Serial.printf("[GEAR] swc %s roll -> %s (L=%d R=%d)\n",
+                  dl != 0 ? "left" : "right", dir > 0 ? "D" : "R", left, right);
+}
+'''
+
 MAIN_ANCHOR = "static const char *hw_to_str(TeslaHWVersion hw) {"
 
 LOOP_ANCHOR = "    continuous_ap_tick(now);\n"
@@ -246,6 +302,35 @@ def main() -> int:
             return 1
     else:
         print("main.cpp loop hook: already present; skipped.")
+
+    # 方向盘滚轮 → 换挡：解析 0x3C2 mux1 的左右滚轮 tick，接到 gear_wheel_request
+    main_text = main_cpp.read_text(encoding="utf-8")
+    if "gear_wheel_poll_swc" not in main_text:
+        if not patch(main_cpp, MAIN_ANCHOR, SWC_HELPER + "\n" + MAIN_ANCHOR,
+                     "main.cpp swc helper", "gear_wheel_poll_swc"):
+            return 1
+    else:
+        print("main.cpp swc helper: already present; skipped.")
+
+    main_text = main_cpp.read_text(encoding="utf-8")
+    if "CAN_ID_VCLEFT_SWITCH) {" not in main_text and \
+       "CAN_ID_VCLEFT_SWITCH) gear_wheel_poll_swc" not in main_text:
+        anchor = "    if (frame.id == CAN_ID_SCCM_RSTALK) {"
+        insert = ("    if (frame.id == CAN_ID_VCLEFT_SWITCH) {\n"
+                  "        gear_wheel_poll_swc(&frame, millis());\n"
+                  "    }\n" + anchor)
+        if anchor not in main_text:
+            print("main.cpp swc hook: anchor not found; upstream may have changed.",
+                  file=sys.stderr)
+            return 1
+        if main_text.count(anchor) != 1:
+            print("main.cpp swc hook: anchor is not unique; refusing to guess.",
+                  file=sys.stderr)
+            return 1
+        main_cpp.write_text(main_text.replace(anchor, insert, 1), encoding="utf-8")
+        print("main.cpp swc hook: patched")
+    else:
+        print("main.cpp swc hook: already present; skipped.")
 
     web_text = web_cpp.read_text(encoding="utf-8")
     if 'cmd.is("gear")' not in web_text:
