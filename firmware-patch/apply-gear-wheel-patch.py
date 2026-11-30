@@ -159,10 +159,48 @@ static void gear_wheel_task(void *arg) {
 
 static void gear_wheel_tick(uint32_t now) {
     if (g_gw_own) {
-        if ((uint32_t)(now - g_gw_arm_ms) > GEAR_SEQUENCE_TIMEOUT_MS) {
+        if (g_gw_req != 0) {            // a second request while a burst runs
+            g_gw_req = 0;
+            g_gw_code = GearWheel_Busy;
+        }
+        if (g_gw_mode == 1) {
+            // Follow the car: every real 0x229 on the press's own bus pulls the
+            // next frame out (the RX hook does that), so ours lands in the gap
+            // right after the car's and carries its +1. loop() only keeps the
+            // pacing alive as a backup.
+            if (!gear_sequence_active()) {
+                g_gw_own = false;
+                return;
+            }
+            if (g_gear_sequence_send_fail_count >= 2u) {
+                clear_gear_sequence();
+                g_gw_own = false;
+                g_gw_code = GearWheel_TxBlocked;
+                Serial.println("[GEAR] follow burst aborted: frame refused");
+                return;
+            }
+            if ((uint32_t)(now - g_gw_arm_ms) > GEAR_SEQUENCE_TIMEOUT_MS) {
+                clear_gear_sequence();
+                g_gw_own = false;
+                g_gw_code = GearWheel_Timeout;
+                Serial.println("[GEAR] follow burst timed out");
+                return;
+            }
+            FSDState fs = state_snapshot();
+            if (fsd_can_transmit(&fs)) {
+                GearSequenceSendResult fr = gear_sequence_tick(now, "GEAR");
+                if (fr == GearSeqSend_TxFailed || fr == GearSeqSend_BuildFailed ||
+                    fr == GearSeqSend_WaitCounter || fr == GearSeqSend_TxBlocked) {
+                    clear_gear_sequence();
+                    g_gw_own = false;
+                    g_gw_code = GearWheel_TxBlocked;
+                    Serial.println("[GEAR] follow burst stopped: send refused");
+                }
+            }
+        } else if ((uint32_t)(now - g_gw_arm_ms) > GEAR_SEQUENCE_TIMEOUT_MS) {
             g_gw_own = false;
             g_gw_code = GearWheel_Timeout;
-            Serial.println("[GEAR] window timeout: burst did not finish");
+            Serial.println("[GEAR] takeover burst did not finish");
         }
         return;
     }
@@ -232,20 +270,45 @@ static void gear_wheel_tick(uint32_t now) {
     g_gw_bus = (uint8_t)bus;
     g_gw_frames = 0;
 
-    if (g_gw_task == nullptr) {
-        if (xTaskCreatePinnedToCore(gear_wheel_task, "geartx", 6144, nullptr, 3,
-                                    &g_gw_task, 1) != pdPASS) {
-            g_gw_task = nullptr;
-            g_gw_code = GearWheel_TxBlocked;
-            Serial.println("[GEAR] pacing task create failed");
-            return;
-        }
-    }
-
     g_gw_own = true;
     g_gw_arm_ms = now;
     g_gw_code = GearWheel_Sent;
-    xTaskNotifyGive(g_gw_task);
+
+    if (follow) {
+        // Car-paced: the RX hook pulls one frame out per real 0x229, so our
+        // frame lands in the gap right after the car's and carries its +1.
+        uint8_t n = 0;
+        for (uint8_t i = 0; i < GEAR_WHEEL_POS_FRAMES; i++) g_gear_sequence[n++] = pos;
+        g_gear_sequence[n++] = (uint8_t)SIG_GEAR_LEVER_CENTER;
+        g_gear_sequence_len = n;
+        g_gear_sequence_index = 0;
+        g_gear_sequence_bus = (uint8_t)bus;
+        g_gear_sequence_counter = g_gw_counter;
+        g_gear_sequence_counter_valid = true;
+        g_gear_sequence_send_fail_count = 0;
+        g_gear_sequence_progress_ms = now;
+        g_gear_sequence_next_ms = now;
+        GearSequenceSendResult r = gear_sequence_tick(now, "GEAR");
+        if (r != GearSeqSend_Sent) {
+            clear_gear_sequence();
+            g_gw_own = false;
+            g_gw_code = GearWheel_TxBlocked;
+            Serial.println("[GEAR] follow arm failed");
+            return;
+        }
+    } else {
+        if (g_gw_task == nullptr) {
+            if (xTaskCreatePinnedToCore(gear_wheel_task, "geartx", 6144, nullptr, 3,
+                                        &g_gw_task, 1) != pdPASS) {
+                g_gw_task = nullptr;
+                g_gw_own = false;
+                g_gw_code = GearWheel_TxBlocked;
+                Serial.println("[GEAR] pacing task create failed");
+                return;
+            }
+        }
+        xTaskNotifyGive(g_gw_task);
+    }
     Serial.printf("[GEAR] %s on bus %d (%s, counter starts at %u)\n",
                   kind == 1 ? "D" : kind == 2 ? "R" : "N", (int)bus,
                   follow ? "follow" : "takeover", (unsigned)g_gw_counter);
