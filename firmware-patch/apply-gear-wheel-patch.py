@@ -114,7 +114,23 @@ uint32_t gear_wheel_last_229_ms(void)   { return g_gw_last229_ms; }
 uint8_t  gear_wheel_last_frames(void)   { return g_gw_frames; }
 
 // RX hook: every real 0x229 from the car stamps this. Decides follow vs takeover.
-static void gear_wheel_note_229(uint32_t now_ms) { g_gw_last229_ms = now_ms; }
+// The counter and the frame tally are diagnostics only: if the bus ever carries
+// 0x229 the App shows gear_229_rx climbing and gear_229_last following the car.
+static volatile uint32_t g_gw_229_rx   = 0;
+static volatile int      g_gw_229_last = -1;
+
+static void gear_wheel_note_229_frame(const CanFrame *frame, uint32_t now_ms) {
+    g_gw_last229_ms = now_ms;
+    g_gw_229_rx = g_gw_229_rx + 1u;
+    if (frame->dlc >= 2) {
+        g_gw_229_last = (int)(frame->data[1] & SIG_GEAR_LEVER_COUNTER_MASK);
+    } else {
+        g_gw_229_last = -1;
+    }
+}
+
+uint32_t gear_wheel_rx_229_count(void)  { return g_gw_229_rx; }
+int      gear_wheel_rx_229_counter(void){ return g_gw_229_last; }
 
 static bool gear_wheel_tx_one(uint8_t pos, uint8_t bus) {
     FSDState s = state_snapshot();
@@ -411,6 +427,15 @@ JSON_INSERT = '''    j += "\\"fw_build\\":\\"";    j += __DATE__;  j += ' '; j +
         j += ',';
         j += "\\"gear_mode\\":";   j += gear_wheel_last_mode(); j += ',';
         j += "\\"gear_frames\\":"; j += (int)gear_wheel_last_frames(); j += ',';
+        // Diagnostics: how many real 0x229 this bus has carried since boot, and
+        // the last rolling counter the car used (-1 = never seen). 0 here means
+        // this car does not broadcast the shift frame on this bus at all.
+        {
+            extern uint32_t gear_wheel_rx_229_count(void);
+            extern int gear_wheel_rx_229_counter(void);
+            j += "\\"gear_229_rx\\":";   j += (int)gear_wheel_rx_229_count(); j += ',';
+            j += "\\"gear_229_last\\":"; j += gear_wheel_rx_229_counter(); j += ',';
+        }
     }
 '''
 
@@ -478,7 +503,7 @@ def main() -> int:
                   "        gear_wheel_poll_swc(&frame, millis());\n"
                   "    }\n"
                   "    if (frame.id == CAN_ID_SCCM_RSTALK) {\n"
-                  "        gear_wheel_note_229(millis());\n"
+                  "        gear_wheel_note_229_frame(&frame, millis());\n"
                   "    }\n" + anchor)
         if anchor not in main_text:
             print("main.cpp rx hooks: anchor not found; upstream may have changed.",
