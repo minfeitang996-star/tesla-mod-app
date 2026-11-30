@@ -324,7 +324,65 @@ struct DashView: View {
     }
 }
 
-// MARK: - 速度表（带刻度）
+// MARK: - 共同刻度
+
+struct DashDialTicks: View {
+    let color: Color
+    let diameter: CGFloat
+    let lineW: CGFloat
+    let showLabels: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            DashDialTicks.draw(ctx: ctx, size: size, color: color,
+                               diameter: diameter, lineW: lineW, showLabels: showLabels)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private static func draw(ctx: GraphicsContext, size: CGSize, color: Color,
+                             diameter: CGFloat, lineW: CGFloat, showLabels: Bool) {
+        let cx: CGFloat = size.width / 2
+        let cy: CGFloat = size.height / 2
+        let rEdge: CGFloat = min(size.width, size.height) / 2 - lineW * 0.5
+        let labelR: CGFloat = rEdge - lineW - max(9, diameter * 0.075)
+        let majorLen: CGFloat = max(9, diameter * 0.055)
+        let minorLen: CGFloat = max(5, diameter * 0.03)
+        let labelFont: CGFloat = max(8, diameter * 0.055)
+
+        for i in 0...20 {
+            let ang: CGFloat = CGFloat(-90 + 18 * i) * CGFloat.pi / 180
+            let isMajor: Bool = i % 2 == 0
+            let len: CGFloat = isMajor ? majorLen : minorLen
+            let ca: CGFloat = cos(ang)
+            let sa: CGFloat = sin(ang)
+            let r1: CGFloat = rEdge - lineW * 0.5
+            let r2: CGFloat = r1 - len
+            let x1: CGFloat = cx + ca * r1
+            let y1: CGFloat = cy + sa * r1
+            let x2: CGFloat = cx + ca * r2
+            let y2: CGFloat = cy + sa * r2
+
+            var path = Path()
+            path.move(to: CGPoint(x: x1, y: y1))
+            path.addLine(to: CGPoint(x: x2, y: y2))
+            let alpha: Double = isMajor ? 0.85 : 0.45
+            let lw: CGFloat = isMajor ? 1.6 : 1.0
+            ctx.stroke(path, with: .color(color.opacity(alpha)), lineWidth: lw)
+
+            if isMajor && showLabels {
+                let lx: CGFloat = cx + ca * labelR
+                let ly: CGFloat = cy + sa * labelR
+                let label = Text("\(i * 10)")
+                    .font(.system(size: labelFont, weight: .semibold))
+                    .foregroundColor(color)
+                ctx.draw(ctx.resolve(label), at: CGPoint(x: lx, y: ly), anchor: .center)
+            }
+        }
+    }
+}
+
+// MARK: - 速度表（带刻度 0 → 200）
 
 struct DashSpeedRing: View {
     let theme: DashTheme
@@ -334,71 +392,51 @@ struct DashSpeedRing: View {
     let diameter: CGFloat
 
     private let maxSpeed: Double = 200.0
-    private var fraction: Double { min(max((speed ?? 0) / maxSpeed, 0), 1) }
+    private var fraction: CGFloat {
+        let f = (speed ?? 0) / maxSpeed
+        return CGFloat(min(max(f, 0), 1))
+    }
     private var lineW: CGFloat { max(7, diameter * 0.032) }
 
     var body: some View {
         ZStack {
-            Circle()
-                .stroke(theme.borderColor, lineWidth: lineW)
-            Circle()
-                .trim(from: 0, to: CGFloat(fraction))
-                .stroke(
-                    LinearGradient(colors: [theme.accentColor, theme.blueColor, theme.red],
-                                   startPoint: .bottom, endPoint: .top),
-                    style: StrokeStyle(lineWidth: lineW, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.25), value: fraction)
-            scaleMarks
-            VStack(spacing: 0) {
-                Text(text)
-                    .font(.system(size: diameter * 0.30, weight: .black, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(tint)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                Text("km/h")
-                    .font(.system(size: max(10, diameter * 0.065), weight: .semibold))
-                    .foregroundColor(theme.text3Color)
-                    .tracking(1)
-            }
+            track
+            speedArc
+            DashDialTicks(color: theme.text3Color, diameter: diameter,
+                          lineW: lineW, showLabels: true)
+            centerText
         }
         .frame(width: diameter, height: diameter)
     }
 
-    /// 0 在正上方，顺时针一圈 0 → 200，每 20 一个数字，每 10 一根短刻度。
-    private var scaleMarks: some View {
-        Canvas { ctx, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let rEdge = min(size.width, size.height) / 2 - lineW * 0.5
-            let labelR = rEdge - lineW - max(9, diameter * 0.075)
+    private var track: some View {
+        Circle().stroke(theme.borderColor, lineWidth: lineW)
+    }
 
-            for i in 0...20 {
-                let a = (-90.0 + 18.0 * Double(i)) * Double.pi / 180.0
-                let isMajor = i % 2 == 0
-                let len = isMajor ? max(9, diameter * 0.055) : max(5, diameter * 0.03)
-                let p1 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5),
-                                 y: center.y + sin(a) * (rEdge - lineW * 0.5))
-                let p2 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5 - len),
-                                 y: center.y + sin(a) * (rEdge - lineW * 0.5 - len))
-                var path = Path()
-                path.move(to: p1)
-                path.addLine(to: p2)
-                ctx.stroke(path,
-                           with: .color(theme.text3Color.opacity(isMajor ? 0.85 : 0.45)),
-                           lineWidth: isMajor ? 1.6 : 1.0)
+    private var speedArc: some View {
+        Circle()
+            .trim(from: 0, to: fraction)
+            .stroke(
+                LinearGradient(colors: [theme.accentColor, theme.blueColor, theme.red],
+                               startPoint: .bottom, endPoint: .top),
+                style: StrokeStyle(lineWidth: lineW, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .animation(.easeOut(duration: 0.25), value: fraction)
+    }
 
-                if isMajor {
-                    let lp = CGPoint(x: center.x + cos(a) * labelR,
-                                     y: center.y + sin(a) * labelR)
-                    let label = Text("\(i * 10)")
-                        .font(.system(size: max(8, diameter * 0.055), weight: .semibold))
-                        .foregroundColor(theme.text3Color)
-                    ctx.draw(ctx.resolve(label), at: lp, anchor: .center)
-                }
-            }
+    private var centerText: some View {
+        VStack(spacing: 0) {
+            Text(text)
+                .font(.system(size: diameter * 0.30, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(tint)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("km/h")
+                .font(.system(size: max(10, diameter * 0.065), weight: .semibold))
+                .foregroundColor(theme.text3Color)
+                .tracking(1)
         }
-        .allowsHitTesting(false)
     }
 }
 
@@ -410,27 +448,33 @@ struct DashEnergyRing: View {
     let current: Double?
     let diameter: CGFloat
 
-    private let maxDischarge: Double = 250.0   // 满环 250 kW
-    private let maxRegen: Double = 80.0        // 回收环 80 kW
+    private let maxDischarge: Double = 250.0
+    private let maxRegen: Double = 80.0
     private var lineW: CGFloat { max(7, diameter * 0.032) }
 
     private var discharge: Double { max(kw ?? 0, 0) }
     private var regen: Double { max(-(kw ?? 0), 0) }
     private var dischargeFrac: CGFloat { CGFloat(min(discharge / maxDischarge, 1)) }
     private var regenFrac: CGFloat { CGFloat(min(regen / maxRegen, 1)) }
+    private var hasData: Bool { kw != nil }
 
-    private var modeText: String {
-        guard kw != nil else { return "无数据" }
+    private var mode: String {
+        if !hasData { return "无数据" }
         if regen > 1 { return "回收" }
         if discharge > 1 { return "加速" }
         return "待机"
     }
 
     private var modeColor: Color {
-        guard kw != nil else { return theme.text3Color }
+        if !hasData { return theme.text3Color }
         if regen > 1 { return theme.accentColor }
         if discharge > 1 { return powerColor(discharge) }
         return theme.text2Color
+    }
+
+    private var bigText: String {
+        guard let v = kw else { return "--" }
+        return String(format: "%.0f", abs(v))
     }
 
     private func powerColor(_ p: Double) -> Color {
@@ -442,92 +486,84 @@ struct DashEnergyRing: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .stroke(theme.borderColor, lineWidth: lineW)
-
-            // 放电弧：green → yellow → red，越大越往外红
-            Circle()
-                .trim(from: 0, to: dischargeFrac)
-                .stroke(
-                    AngularGradient(gradient: Gradient(colors: [
-                        Color(hex: 0x3DDC84),
-                        Color(hex: 0x3DDC84),
-                        theme.yellow,
-                        theme.red
-                    ]), center: .center,
-                       startAngle: .degrees(-90), endAngle: .degrees(270)),
-                    style: StrokeStyle(lineWidth: lineW, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.25), value: dischargeFrac)
-
-            // 回收弧：从顶部逆时针往回画，走外圈细弧
-            Circle()
-                .trim(from: 1 - regenFrac, to: 1)
-                .stroke(theme.accentColor, style: StrokeStyle(lineWidth: lineW, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.25), value: regenFrac)
-                .opacity(regen > 1 ? 1 : 0)
-
+            track
+            dischargeArc
+            regenArc
             regenOuterRing
-            scaleMarks
-
-            VStack(spacing: 1) {
-                Text(kw.map { String(format: "%.0f", abs($0)) } ?? "--")
-                    .font(.system(size: diameter * 0.27, weight: .black, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(kw == nil ? theme.text3Color : modeColor)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                Text("kW")
-                    .font(.system(size: max(10, diameter * 0.062), weight: .semibold))
-                    .foregroundColor(theme.text3Color)
-                    .tracking(1)
-                Text(modeText)
-                    .font(.system(size: max(10, diameter * 0.058), weight: .bold))
-                    .foregroundColor(modeColor)
-                    .padding(.top, 2)
-                if let c = current {
-                    Text(String(format: "%+.0f A", c))
-                        .font(.system(size: max(8, diameter * 0.05), weight: .medium))
-                        .foregroundColor(theme.text3Color)
-                }
-            }
+            DashDialTicks(color: theme.text3Color, diameter: diameter,
+                          lineW: lineW, showLabels: false)
+            centerText
         }
         .frame(width: diameter, height: diameter)
     }
 
-    /// 回收方向的外圈刻度（只有回收到一定量才亮）
+    private var track: some View {
+        Circle().stroke(theme.borderColor, lineWidth: lineW)
+    }
+
+    private var dischargeArc: some View {
+        Circle()
+            .trim(from: 0, to: dischargeFrac)
+            .stroke(dischargeGradient, style: StrokeStyle(lineWidth: lineW, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .animation(.easeOut(duration: 0.25), value: dischargeFrac)
+    }
+
+    private var dischargeGradient: AngularGradient {
+        AngularGradient(gradient: Gradient(colors: [Color(hex: 0x3DDC84),
+                                                    Color(hex: 0x3DDC84),
+                                                    theme.yellow,
+                                                    theme.red]),
+                        center: .center,
+                        startAngle: .degrees(-90),
+                        endAngle: .degrees(270))
+    }
+
+    private var regenArc: some View {
+        Circle()
+            .trim(from: 1 - regenFrac, to: 1)
+            .stroke(theme.accentColor, style: StrokeStyle(lineWidth: lineW, lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .animation(.easeOut(duration: 0.25), value: regenFrac)
+            .opacity(regen > 1 ? 1 : 0)
+    }
+
     private var regenOuterRing: some View {
         Circle()
             .trim(from: 1 - regenFrac, to: 1)
             .stroke(theme.accentColor.opacity(0.35),
                     style: StrokeStyle(lineWidth: max(3, lineW * 0.34), lineCap: .round))
             .rotationEffect(.degrees(-90))
-            .padding(-lineW * 0.9)
             .opacity(regen > 1 ? 1 : 0)
     }
 
-    private var scaleMarks: some View {
-        Canvas { ctx, size in
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let rEdge = min(size.width, size.height) / 2 - lineW * 0.5
-            for i in 0...20 {
-                let a = (-90.0 + 18.0 * Double(i)) * Double.pi / 180.0
-                let isMajor = i % 2 == 0
-                let len = isMajor ? max(8, diameter * 0.045) : max(4, diameter * 0.026)
-                let p1 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5),
-                                 y: center.y + sin(a) * (rEdge - lineW * 0.5))
-                let p2 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5 - len),
-                                 y: center.y + sin(a) * (rEdge - lineW * 0.5 - len))
-                var path = Path()
-                path.move(to: p1)
-                path.addLine(to: p2)
-                ctx.stroke(path,
-                           with: .color(theme.text3Color.opacity(isMajor ? 0.7 : 0.35)),
-                           lineWidth: isMajor ? 1.4 : 1.0)
-            }
+    private var centerText: some View {
+        VStack(spacing: 1) {
+            Text(bigText)
+                .font(.system(size: diameter * 0.27, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(hasData ? modeColor : theme.text3Color)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("kW")
+                .font(.system(size: max(10, diameter * 0.062), weight: .semibold))
+                .foregroundColor(theme.text3Color)
+                .tracking(1)
+            Text(mode)
+                .font(.system(size: max(10, diameter * 0.058), weight: .bold))
+                .foregroundColor(modeColor)
+                .padding(.top, 2)
+            currentText
         }
-        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var currentText: some View {
+        if let c = current {
+            Text(String(format: "%+.0f A", c))
+                .font(.system(size: max(8, diameter * 0.05), weight: .medium))
+                .foregroundColor(theme.text3Color)
+        }
     }
 }
 
