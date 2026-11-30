@@ -1,9 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// 仪表主界面（v2.1 全屏版）：时速大环 + D / P / R 三个同规格大键。
-/// 横屏：D 在左、R 在右，撑满整屏高度；环正下方是 P 大键。
-/// 竖屏：环在上，D / P / R 三等分一排。
+/// 仪表主界面（v2.2）：两个圆圈 —— 左「速度表」（带刻度数字），右「能量表」。
+/// 能量表读板子 BMS（0x132）的电压 × 电流 = kW：
+///   正功率 = 踩电门，绿 → 黄 → 红（越大越红）；负功率 = 动能回收，走外圈反向弧。
+/// 换挡保持 v2.1：横屏 D 在左、R 在右（可互换），P 在中间下方；竖屏 D / P / R 一排。
 struct DashView: View {
     @ObservedObject var client: BoardClient
     @ObservedObject var wifi = WifiConnector.shared
@@ -55,17 +56,20 @@ struct DashView: View {
     // MARK: - 布局
 
     private func landscapeBody(w: CGFloat, h: CGFloat) -> some View {
-        let btnW = max(88, w * 0.23)
-        let ring = min(h * 0.50, w * 0.40)
-        return HStack(spacing: 10) {
+        let btnW = max(76, w * 0.15)
+        let ring = min(h - 124, (w * 0.68 - 26) / 2)
+        return HStack(spacing: 8) {
             if swapLR {
                 reverseButton.frame(width: btnW)
             } else {
                 driveButton.frame(width: btnW)
             }
-            VStack(spacing: 10) {
-                speedRing(diameter: ring)
-                parkButton(width: min(w * 0.34, 200), height: 62)
+            VStack(spacing: 8) {
+                HStack(spacing: 14) {
+                    speedRing(diameter: ring)
+                    energyRing(diameter: ring)
+                }
+                parkButton(width: min(w * 0.30, 180), height: 52)
             }
             .frame(maxWidth: .infinity)
             if swapLR {
@@ -74,33 +78,34 @@ struct DashView: View {
                 reverseButton.frame(width: btnW)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.top, 30)
-        .padding(.bottom, 28)
+        .padding(.bottom, 26)
         .frame(width: w, height: h)
     }
 
     private func portraitBody(w: CGFloat, h: CGFloat) -> some View {
-        let ring = min(w - 32, h * 0.44)
+        let speedD = min(w - 44, h * 0.34)
         return VStack(spacing: 10) {
             Spacer(minLength: 0)
-            speedRing(diameter: ring)
+            speedRing(diameter: speedD)
+            energyRing(diameter: speedD * 0.78)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 if swapLR {
                     reverseButton
-                    parkButton(width: nil, height: 108)
+                    parkButton(width: nil, height: 92)
                     driveButton
                 } else {
                     driveButton
-                    parkButton(width: nil, height: 108)
+                    parkButton(width: nil, height: 92)
                     reverseButton
                 }
             }
-            .frame(height: 108)
+            .frame(height: 92)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 36)
+        .padding(.top, 34)
         .padding(.bottom, 34)
         .frame(width: w, height: h)
     }
@@ -168,14 +173,31 @@ struct DashView: View {
             .background(color.opacity(0.14), in: Capsule())
     }
 
-    // MARK: - 数值
+    // MARK: - 数据
 
     private var active: Bool { client.int("op_mode") == 1 }
+
+    private var bms: [String: Any] { client.dict("bms") }
+
+    private var bmsSeen: Bool { (bms["seen"] as? Bool) ?? false }
 
     private var speedValue: Double? {
         if let n = client.dict("perf")["speed"] as? NSNumber { return n.doubleValue }
         if let n = client.status["speed"] as? NSNumber { return n.doubleValue }
         return nil
+    }
+
+    /// 电池包功率 kW：电压 × 电流 / 1000。正 = 放电（加速），负 = 回收。
+    private var powerKW: Double? {
+        guard bmsSeen,
+              let v = bms["voltage"] as? NSNumber,
+              let i = bms["current"] as? NSNumber else { return nil }
+        return v.doubleValue * i.doubleValue / 1000.0
+    }
+
+    private var packCurrent: Double? {
+        guard bmsSeen, let i = bms["current"] as? NSNumber else { return nil }
+        return i.doubleValue
     }
 
     private var speedText: String {
@@ -198,6 +220,13 @@ struct DashView: View {
                       text: speedText,
                       tint: speedTint,
                       diameter: diameter)
+    }
+
+    private func energyRing(diameter: CGFloat) -> some View {
+        DashEnergyRing(theme: theme,
+                       kw: powerKW,
+                       current: packCurrent,
+                       diameter: diameter)
     }
 
     private var driveButton: some View {
@@ -239,13 +268,13 @@ struct DashView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(hintColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.7)
             if let last = lastResult {
                 Text(last)
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.65)
             }
             Spacer(minLength: 0)
         }
@@ -254,16 +283,17 @@ struct DashView: View {
     }
 
     private var hint: String {
+        if !client.reachable { return "未连接板子：先连 Tesla-FSD 热点" }
+        if !bmsSeen { return "能量表无数：板子还没收到 BMS 0x132" }
         if !gearEnabled { return "换挡已在设置里关闭" }
         if !active { return "未激活：点顶部「激活」后才会发挡位" }
-        guard let s = speedValue else {
-            return "没收到车速帧 0x257 → 换挡会被拒绝"
-        }
+        guard let s = speedValue else { return "没收到车速帧 0x257 → 换挡会被拒绝" }
         if s > 1.5 { return String(format: "车速 %.0f km/h，未停稳 → 换挡会被拒绝", s) }
         return "已停稳：点 D / R 换挡，长按 P 驻车"
     }
 
     private var hintColor: Color {
+        if !client.reachable || !bmsSeen { return theme.yellow }
         if !gearEnabled || !active { return theme.yellow }
         guard let s = speedValue else { return theme.yellow }
         return s <= 1.5 ? theme.accentColor : theme.yellow
@@ -294,7 +324,7 @@ struct DashView: View {
     }
 }
 
-// MARK: - 速度环
+// MARK: - 速度表（带刻度）
 
 struct DashSpeedRing: View {
     let theme: DashTheme
@@ -303,38 +333,201 @@ struct DashSpeedRing: View {
     let tint: Color
     let diameter: CGFloat
 
-    private var fraction: CGFloat {
-        CGFloat(min(max(speed ?? 0, 0), 180) / 180)
-    }
-
-    private var lineWidth: CGFloat { max(8, diameter * 0.038) }
+    private let maxSpeed: Double = 200.0
+    private var fraction: Double { min(max((speed ?? 0) / maxSpeed, 0), 1) }
+    private var lineW: CGFloat { max(7, diameter * 0.032) }
 
     var body: some View {
         ZStack {
             Circle()
-                .stroke(theme.borderColor, lineWidth: lineWidth)
+                .stroke(theme.borderColor, lineWidth: lineW)
             Circle()
-                .trim(from: 0, to: fraction)
+                .trim(from: 0, to: CGFloat(fraction))
                 .stroke(
-                    LinearGradient(colors: [theme.accentColor, theme.blueColor],
+                    LinearGradient(colors: [theme.accentColor, theme.blueColor, theme.red],
                                    startPoint: .bottom, endPoint: .top),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    style: StrokeStyle(lineWidth: lineW, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeOut(duration: 0.3), value: fraction)
+                .animation(.easeOut(duration: 0.25), value: fraction)
+            scaleMarks
             VStack(spacing: 0) {
                 Text(text)
-                    .font(.system(size: diameter * 0.34, weight: .black, design: .rounded))
+                    .font(.system(size: diameter * 0.30, weight: .black, design: .rounded))
                     .monospacedDigit()
                     .foregroundColor(tint)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                 Text("km/h")
-                    .font(.system(size: max(11, diameter * 0.072), weight: .semibold))
+                    .font(.system(size: max(10, diameter * 0.065), weight: .semibold))
                     .foregroundColor(theme.text3Color)
                     .tracking(1)
             }
         }
         .frame(width: diameter, height: diameter)
+    }
+
+    /// 0 在正上方，顺时针一圈 0 → 200，每 20 一个数字，每 10 一根短刻度。
+    private var scaleMarks: some View {
+        Canvas { ctx, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let rEdge = min(size.width, size.height) / 2 - lineW * 0.5
+            let labelR = rEdge - lineW - max(9, diameter * 0.075)
+
+            for i in 0...20 {
+                let a = (-90.0 + 18.0 * Double(i)) * Double.pi / 180.0
+                let isMajor = i % 2 == 0
+                let len = isMajor ? max(9, diameter * 0.055) : max(5, diameter * 0.03)
+                let p1 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5),
+                                 y: center.y + sin(a) * (rEdge - lineW * 0.5))
+                let p2 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5 - len),
+                                 y: center.y + sin(a) * (rEdge - lineW * 0.5 - len))
+                var path = Path()
+                path.move(to: p1)
+                path.addLine(to: p2)
+                ctx.stroke(path,
+                           with: .color(theme.text3Color.opacity(isMajor ? 0.85 : 0.45)),
+                           lineWidth: isMajor ? 1.6 : 1.0)
+
+                if isMajor {
+                    let lp = CGPoint(x: center.x + cos(a) * labelR,
+                                     y: center.y + sin(a) * labelR)
+                    let label = Text("\(i * 10)")
+                        .font(.system(size: max(8, diameter * 0.055), weight: .semibold))
+                        .foregroundColor(theme.text3Color)
+                    ctx.draw(ctx.resolve(label), at: lp, anchor: .center)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - 能量表（功率 / 动能回收）
+
+struct DashEnergyRing: View {
+    let theme: DashTheme
+    let kw: Double?
+    let current: Double?
+    let diameter: CGFloat
+
+    private let maxDischarge: Double = 250.0   // 满环 250 kW
+    private let maxRegen: Double = 80.0        // 回收环 80 kW
+    private var lineW: CGFloat { max(7, diameter * 0.032) }
+
+    private var discharge: Double { max(kw ?? 0, 0) }
+    private var regen: Double { max(-(kw ?? 0), 0) }
+    private var dischargeFrac: CGFloat { CGFloat(min(discharge / maxDischarge, 1)) }
+    private var regenFrac: CGFloat { CGFloat(min(regen / maxRegen, 1)) }
+
+    private var modeText: String {
+        guard kw != nil else { return "无数据" }
+        if regen > 1 { return "回收" }
+        if discharge > 1 { return "加速" }
+        return "待机"
+    }
+
+    private var modeColor: Color {
+        guard kw != nil else { return theme.text3Color }
+        if regen > 1 { return theme.accentColor }
+        if discharge > 1 { return powerColor(discharge) }
+        return theme.text2Color
+    }
+
+    private func powerColor(_ p: Double) -> Color {
+        let f = p / maxDischarge
+        if f < 0.35 { return Color(hex: 0x3DDC84) }
+        if f < 0.70 { return theme.yellow }
+        return theme.red
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(theme.borderColor, lineWidth: lineW)
+
+            // 放电弧：green → yellow → red，越大越往外红
+            Circle()
+                .trim(from: 0, to: dischargeFrac)
+                .stroke(
+                    AngularGradient(gradient: Gradient(colors: [
+                        Color(hex: 0x3DDC84),
+                        Color(hex: 0x3DDC84),
+                        theme.yellow,
+                        theme.red
+                    ]), center: .center,
+                       startAngle: .degrees(-90), endAngle: .degrees(270)),
+                    style: StrokeStyle(lineWidth: lineW, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.25), value: dischargeFrac)
+
+            // 回收弧：从顶部逆时针往回画，走外圈细弧
+            Circle()
+                .trim(from: 1 - regenFrac, to: 1)
+                .stroke(theme.accentColor, style: StrokeStyle(lineWidth: lineW, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.25), value: regenFrac)
+                .opacity(regen > 1 ? 1 : 0)
+
+            regenOuterRing
+            scaleMarks
+
+            VStack(spacing: 1) {
+                Text(kw.map { String(format: "%.0f", abs($0)) } ?? "--")
+                    .font(.system(size: diameter * 0.27, weight: .black, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(kw == nil ? theme.text3Color : modeColor)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text("kW")
+                    .font(.system(size: max(10, diameter * 0.062), weight: .semibold))
+                    .foregroundColor(theme.text3Color)
+                    .tracking(1)
+                Text(modeText)
+                    .font(.system(size: max(10, diameter * 0.058), weight: .bold))
+                    .foregroundColor(modeColor)
+                    .padding(.top, 2)
+                if let c = current {
+                    Text(String(format: "%+.0f A", c))
+                        .font(.system(size: max(8, diameter * 0.05), weight: .medium))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+        }
+        .frame(width: diameter, height: diameter)
+    }
+
+    /// 回收方向的外圈刻度（只有回收到一定量才亮）
+    private var regenOuterRing: some View {
+        Circle()
+            .trim(from: 1 - regenFrac, to: 1)
+            .stroke(theme.accentColor.opacity(0.35),
+                    style: StrokeStyle(lineWidth: max(3, lineW * 0.34), lineCap: .round))
+            .rotationEffect(.degrees(-90))
+            .padding(-lineW * 0.9)
+            .opacity(regen > 1 ? 1 : 0)
+    }
+
+    private var scaleMarks: some View {
+        Canvas { ctx, size in
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let rEdge = min(size.width, size.height) / 2 - lineW * 0.5
+            for i in 0...20 {
+                let a = (-90.0 + 18.0 * Double(i)) * Double.pi / 180.0
+                let isMajor = i % 2 == 0
+                let len = isMajor ? max(8, diameter * 0.045) : max(4, diameter * 0.026)
+                let p1 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5),
+                                 y: center.y + sin(a) * (rEdge - lineW * 0.5))
+                let p2 = CGPoint(x: center.x + cos(a) * (rEdge - lineW * 0.5 - len),
+                                 y: center.y + sin(a) * (rEdge - lineW * 0.5 - len))
+                var path = Path()
+                path.move(to: p1)
+                path.addLine(to: p2)
+                ctx.stroke(path,
+                           with: .color(theme.text3Color.opacity(isMajor ? 0.7 : 0.35)),
+                           lineWidth: isMajor ? 1.4 : 1.0)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -353,21 +546,23 @@ struct DashGearButton: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon)
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.system(size: 18, weight: .bold))
                     .foregroundColor(tint)
                 Text(letter)
-                    .font(.system(size: 54, weight: .black, design: .rounded))
+                    .font(.system(size: 48, weight: .black, design: .rounded))
                     .foregroundColor(tint)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(caption)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(theme.text3Color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 20))
+            .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 18))
             .overlay(
-                RoundedRectangle(cornerRadius: 20)
+                RoundedRectangle(cornerRadius: 18)
                     .stroke(tint.opacity(enabled ? 0.5 : 0.12), lineWidth: 1.5)
             )
         }
@@ -398,26 +593,26 @@ struct DashParkButton: View {
     @GestureState private var pressing = false
 
     var body: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             Image(systemName: "parkingsign")
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundColor(theme.red)
             Text("P")
-                .font(.system(size: 40, weight: .black, design: .rounded))
+                .font(.system(size: 34, weight: .black, design: .rounded))
                 .foregroundColor(theme.red)
             Text("长按驻车")
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundColor(theme.text3Color)
         }
         .frame(maxWidth: .infinity)
         .frame(width: width, height: height)
-        .background(theme.red.opacity(pressing ? 0.32 : 0.13), in: RoundedRectangle(cornerRadius: 18))
+        .background(theme.red.opacity(pressing ? 0.32 : 0.13), in: RoundedRectangle(cornerRadius: 16))
         .overlay(
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: 16)
                 .stroke(theme.red.opacity(enabled ? 0.5 : 0.12), lineWidth: 1.5)
         )
         .opacity(enabled ? 1 : 0.42)
-        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .gesture(
             LongPressGesture(minimumDuration: 0.9)
                 .updating($pressing) { value, state, _ in state = value }
