@@ -57,18 +57,22 @@ struct DashView: View {
     private func landscapeBody(w: CGFloat, h: CGFloat) -> some View {
         let btnW = max(88, w * 0.23)
         let ring = min(h * 0.50, w * 0.40)
-        let leftBtn = swapLR ? reverseButton : driveButton
-        let rightBtn = swapLR ? driveButton : reverseButton
         return HStack(spacing: 10) {
-            leftBtn
-                .frame(width: btnW)
+            if swapLR {
+                reverseButton.frame(width: btnW)
+            } else {
+                driveButton.frame(width: btnW)
+            }
             VStack(spacing: 10) {
                 speedRing(diameter: ring)
                 parkButton(width: min(w * 0.34, 200), height: 62)
             }
             .frame(maxWidth: .infinity)
-            rightBtn
-                .frame(width: btnW)
+            if swapLR {
+                driveButton.frame(width: btnW)
+            } else {
+                reverseButton.frame(width: btnW)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.top, 30)
