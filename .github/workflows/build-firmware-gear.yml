@@ -40,6 +40,9 @@ jobs:
       - name: Apply gear burst v132 (align counter per frame, 10 frames car paced)
         run: python app/firmware-patch/apply-gear-burst-v132-patch.py firmware
 
+      - name: Apply gear burst v133 (real car rhythm: half, full 4 frames, 100ms)
+        run: python app/firmware-patch/apply-gear-burst-v133-patch.py firmware
+
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
