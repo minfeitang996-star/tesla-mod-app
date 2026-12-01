@@ -14,6 +14,7 @@ struct DashView: View {
     @AppStorage("dash_gear_enabled") private var gearEnabled: Bool = true
 
     @State private var showSettings = false
+    @State private var showData = false
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
 
@@ -37,6 +38,12 @@ struct DashView: View {
                     hintStrip
                         .padding(.horizontal, 12)
                         .padding(.bottom, landscape ? 4 : 8)
+                }
+                if showData {
+                    DashDataPanel(theme: theme, client: client) {
+                        withAnimation(.easeOut(duration: 0.16)) { showData = false }
+                    }
+                    .transition(.opacity)
                 }
             }
             .frame(width: w, height: h)
@@ -138,6 +145,20 @@ struct DashView: View {
                 }
             }
             Button {
+                withAnimation(.easeOut(duration: 0.16)) { showData = true }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "battery.75")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(socShort)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                }
+                .foregroundColor(socValue == nil ? theme.text2Color : theme.accentColor)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(theme.card2Color, in: Capsule())
+            }
+            Button {
                 showSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
@@ -179,7 +200,18 @@ struct DashView: View {
 
     private var bms: [String: Any] { client.dict("bms") }
 
-    private var bmsSeen: Bool { (bms["seen"] as? Bool) ?? false }
+    private var bmsSeen: Bool { (bms["seen"] as? NSNumber)?.boolValue ?? false }
+
+    /// 电池包 SOC%（0x292）。没收到就是 nil，顶部按钮显示「电池」二字。
+    private var socValue: Double? {
+        guard bmsSeen, let n = bms["soc"] as? NSNumber else { return nil }
+        return n.doubleValue
+    }
+
+    private var socShort: String {
+        guard let s = socValue else { return "电池" }
+        return "\(Int(s.rounded()))%"
+    }
 
     private var speedValue: Double? {
         if let n = client.dict("perf")["speed"] as? NSNumber { return n.doubleValue }
@@ -669,5 +701,415 @@ struct DashParkButton: View {
                     }
                 }
         )
+    }
+}
+
+// MARK: - 电池 / 胎压面板（v2.4）
+//
+// 数据全部来自板子 /api/status 里本来就有的两个子对象（固件 v12.9 一直在上报，App 之前只是没画）：
+//   bms  ← 0x132 电压/电流 · 0x292 SOC · 0x312 电池温度 · 0x33A 车机 SOC
+//   tpms ← 0x219 VCSEC_TPMSData（四轮 mbar / ℃ / 位置）
+// 这几帧都在 Vehicle CAN（X179 的 9、10 针），挡位板接线对了才有数；帧来源全 0 就是线没接对。
+
+struct DashDataPanel: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+    let close: () -> Void
+
+    @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            ZStack {
+                theme.bgColor.opacity(0.97).ignoresSafeArea()
+                    .onTapGesture { close() }
+                VStack(spacing: 10) {
+                    header
+                    if landscape {
+                        HStack(alignment: .top, spacing: 12) {
+                            bmsCard
+                            tpmsCard
+                        }
+                    } else {
+                        VStack(spacing: 10) {
+                            bmsCard
+                            tpmsCard
+                        }
+                    }
+                    footer
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, landscape ? 10 : 40)
+                .padding(.bottom, landscape ? 8 : 30)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
+    // MARK: 顶部 / 底部
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("电池与胎压")
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundColor(theme.textColor)
+            Text("9、10 针 Vehicle CAN")
+                .font(.system(size: 8, design: .monospaced))
+                .foregroundColor(theme.text3Color)
+            Spacer(minLength: 0)
+            Button {
+                close()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(theme.text2Color)
+                    .frame(width: 28, height: 26)
+                    .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 9))
+            Text(client.reachable
+                 ? "点空白处关闭；读不到数就查挡位板是不是接在 9、10"
+                 : "未连接板子：先连热点 Tesla-Gear")
+                .font(.system(size: 9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(theme.text3Color)
+    }
+
+    // MARK: 取值
+
+    private var bms: [String: Any] { client.dict("bms") }
+    private var bmsSeen: Bool { (bms["seen"] as? NSNumber)?.boolValue ?? false }
+    private var tpms: [String: Any] { client.dict("tpms") }
+    private var tpmsSeen: Bool { (tpms["seen"] as? NSNumber)?.boolValue ?? false }
+    private var tpmsStale: Bool { (tpms["stale"] as? NSNumber)?.boolValue ?? false }
+    private var tpmsAge: Int { (tpms["age_s"] as? NSNumber)?.intValue ?? -1 }
+
+    private func dbl(_ d: [String: Any], _ k: String) -> Double? {
+        (d[k] as? NSNumber)?.doubleValue
+    }
+
+    private var soc: Double? { dbl(bms, "soc") }
+    private var carSoc: Double? { dbl(bms, "car_soc") }
+    private var volt: Double? { dbl(bms, "voltage") }
+    private var amp: Double? { dbl(bms, "current") }
+    private var tempMin: Double? { dbl(bms, "temp_min") }
+    private var tempMax: Double? { dbl(bms, "temp_max") }
+    private var tempOK: Bool { (bms["temp_ok"] as? NSNumber)?.boolValue ?? false }
+    private var kw: Double? {
+        guard let v = volt, let i = amp else { return nil }
+        return v * i / 1000.0
+    }
+
+    private func count(_ key: String) -> String {
+        let n = client.int(key)
+        return n < 0 ? "-" : "\(n)"
+    }
+
+    private var counterColor: Color {
+        let hv = client.int("bms_hv_seen")
+        let sc = client.int("bms_soc_seen")
+        return (hv > 0 && sc > 0) ? theme.text2Color : theme.yellow
+    }
+
+    // MARK: 胎压取值
+
+    private func slots(_ d: [String: Any], _ key: String) -> [Double?] {
+        guard let arr = d[key] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i -> Double? in
+            guard i < arr.count else { return nil }
+            return (arr[i] as? NSNumber)?.doubleValue
+        }
+    }
+
+    private var pMbar: [Double?] { slots(tpms, "mbar") }
+    private var pTemp: [Double?] { slots(tpms, "temp") }
+
+    private func posSlots() -> [Int?] {
+        guard let arr = tpms["pos"] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i -> Int? in
+            guard i < arr.count else { return nil }
+            return (arr[i] as? NSNumber)?.intValue
+        }
+    }
+
+    /// slot 按位置重排：0 左前 / 1 右前 / 2 左后 / 3 右后。pos 缺失时按 slot 顺序硬排。
+    private func tireSlot(_ position: Int) -> Int {
+        let pos = posSlots()
+        if let idx = pos.firstIndex(where: { (v: Int?) -> Bool in (v ?? -1) == position }) { return idx }
+        return position
+    }
+
+    private var pressureUnit: String { psiUnit ? "psi" : "bar" }
+
+    private func pressureText(_ slot: Int) -> String {
+        guard let mbar = pMbar[slot] else { return "--" }
+        if psiUnit { return String(format: "%.1f", mbar / 68.9476) }
+        return String(format: "%.2f", mbar / 100.0)
+    }
+
+    private func pressureColor(_ slot: Int) -> Color {
+        guard let mbar = pMbar[slot] else { return theme.text3Color }
+        let bar = mbar / 100.0
+        if bar < 2.0 { return theme.red }
+        if bar < 2.2 || bar > 3.2 { return theme.yellow }
+        return theme.accentColor
+    }
+
+    private func tireTempText(_ slot: Int) -> String {
+        guard let t = pTemp[slot] else { return "温度 --" }
+        return "\(Int(t.rounded())) ℃"
+    }
+
+    private var tpmsNote: String {
+        if !tpmsSeen { return "没收到 0x219：这条线该有，先查接线（9、10）" }
+        if tpmsStale { return "0x219 已停更 \(tpmsAge)s 前（停车后不重新发）" }
+        return "0x219 收到 · \(tpmsAge < 0 ? 0 : tpmsAge)s 前"
+    }
+
+    // MARK: 电池卡
+
+    private var socText: String {
+        guard let s = soc else { return "--" }
+        return "\(Int(s.rounded()))"
+    }
+
+    private var socColor: Color {
+        guard let s = soc else { return theme.text3Color }
+        if s < 20 { return theme.red }
+        if s < 50 { return theme.yellow }
+        return theme.accentColor
+    }
+
+    private var voltText: String {
+        guard let v = volt else { return "--" }
+        return String(format: "%.1f", v)
+    }
+
+    private var ampText: String {
+        guard let i = amp else { return "--" }
+        return String(format: "%+.1f", i)
+    }
+
+    private var tempText: String {
+        guard tempOK, let lo = tempMin, let hi = tempMax else { return "--" }
+        return "\(Int(lo.rounded()))~\(Int(hi.rounded()))"
+    }
+
+    private var kwText: String {
+        guard let k = kw else { return "--" }
+        if abs(k) < 1 { return "0 kW" }
+        return String(format: "%+.0f kW", k)
+    }
+
+    private var bmsCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                badge("B", theme.accentColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("电池 BMS")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                    Text("0x132 · 0x292 · 0x312")
+                        .font(.system(size: 8, design: .monospaced))
+                        .foregroundColor(theme.text3Color)
+                }
+                Spacer(minLength: 0)
+                Circle()
+                    .fill(bmsSeen ? theme.accentColor : theme.yellow)
+                    .frame(width: 6, height: 6)
+                Text(bmsSeen ? "有数据" : "无数据")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(bmsSeen ? theme.accentColor : theme.yellow)
+            }
+
+            HStack(alignment: .bottom, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(socText)
+                        .font(.system(size: 38, weight: .black, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(socColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                    Text("%")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.text3Color)
+                }
+                .frame(minWidth: 70, alignment: .leading)
+
+                HStack(spacing: 6) {
+                    metricTile("电压", voltText, "V")
+                    metricTile("电流", ampText, "A")
+                    metricTile("电池温", tempText, "℃")
+                }
+            }
+
+            HStack(spacing: 6) {
+                textPill("功率 \(kwText)", theme.text2Color)
+                if let c = carSoc {
+                    textPill(String(format: "车机 %.0f%%", c), theme.blueColor)
+                }
+                Spacer(minLength: 0)
+            }
+
+            hairline
+
+            HStack(spacing: 7) {
+                Text("帧来源")
+                    .font(.system(size: 9))
+                    .foregroundColor(theme.text3Color)
+                Text("HV \(count("bms_hv_seen")) · SOC \(count("bms_soc_seen")) · 热 \(count("bms_thermal_seen"))")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(counterColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    // MARK: 胎压卡
+
+    private var tpmsCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                badge("T", theme.blueColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("胎压")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                    Text("0x219 · VCSEC TPMS")
+                        .font(.system(size: 8, design: .monospaced))
+                        .foregroundColor(theme.text3Color)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    withAnimation(.easeOut(duration: 0.12)) { psiUnit.toggle() }
+                } label: {
+                    Text(pressureUnit)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(theme.text2Color)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(theme.card2Color, in: Capsule())
+                }
+            }
+
+            HStack(spacing: 7) {
+                tireCell(0, "左前")
+                tireCell(1, "右前")
+            }
+            HStack(spacing: 7) {
+                tireCell(2, "左后")
+                tireCell(3, "右后")
+            }
+
+            hairline
+
+            HStack(spacing: 5) {
+                Text(tpmsNote)
+                    .font(.system(size: 9))
+                    .foregroundColor(tpmsSeen ? theme.text3Color : theme.yellow)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    private func tireCell(_ position: Int, _ label: String) -> some View {
+        let slot = tireSlot(position)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundColor(theme.text3Color)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(pressureText(slot))
+                    .font(.system(size: 19, weight: .black, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(pressureColor(slot))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(pressureUnit)
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundColor(theme.text3Color)
+            }
+            Text(tireTempText(slot))
+                .font(.system(size: 8))
+                .foregroundColor(theme.text3Color)
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    // MARK: 小零件
+
+    private func badge(_ letter: String, _ color: Color) -> some View {
+        Text(letter)
+            .font(.system(size: 13, weight: .black, design: .rounded))
+            .foregroundColor(color)
+            .frame(width: 24, height: 24)
+            .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 7))
+    }
+
+    private func metricTile(_ name: String, _ value: String, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name)
+                .font(.system(size: 8))
+                .foregroundColor(theme.text3Color)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(value)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(theme.textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                Text(unit)
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func textPill(_ s: String, _ c: Color) -> some View {
+        Text(s)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundColor(c)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(c.opacity(0.13), in: Capsule())
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(theme.borderColor)
+            .frame(height: 1)
     }
 }
