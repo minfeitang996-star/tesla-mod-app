@@ -12,6 +12,8 @@ struct DashView: View {
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @AppStorage("dash_swap_lr") private var swapLR: Bool = false
     @AppStorage("dash_gear_enabled") private var gearEnabled: Bool = true
+    /// v2.8：用哪只滚轮换挡（"left" / "right"），进主界面就补发一次给板子
+    @AppStorage("dash_swc_side") private var swcSide: String = "right"
 
     @State private var showSettings = false
 
@@ -50,6 +52,17 @@ struct DashView: View {
         }
         .onAppear {
             if !client.reachable { wifi.joinBoardWifi() }
+            // v2.8：进主界面就把滚轮绑定补发给板子，不等用户去开设置页
+            client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide)
+        }
+        .onChange(of: client.reachable) { up in
+            if up { client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide) }
+        }
+        .onChange(of: gearEnabled) { _ in
+            client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide)
+        }
+        .onChange(of: swcSide) { _ in
+            client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide)
         }
     }
 

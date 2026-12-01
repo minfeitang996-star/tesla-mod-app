@@ -112,6 +112,14 @@ final class BoardClient: ObservableObject {
         }.resume()
     }
 
+    /// v2.8：把「允许换挡 + 哪只滚轮换挡」一次性写进板子（固件 v13.0 起支持，存 NVS 断电不丢）。
+    /// swc = 总开关，swc_left / swc_right = 左/右滚轮是否参与换挡。
+    func pushGearSwc(gearEnabled: Bool, side: String) {
+        send("swc", gearEnabled)
+        send("swc_left", side == "left")
+        send("swc_right", side == "right")
+    }
+
     // MARK: - 状态取值（容错）
 
     func bool(_ key: String) -> Bool {

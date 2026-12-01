@@ -2,7 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-/// 设置页：主题切换、D/R 左右互换、换挡开关、板子地址、热点记忆、App 内上传固件。
+/// 设置页：主题切换、D/R 左右互换、换挡开关 + 用哪只滚轮换挡、板子地址、热点记忆、App 内上传固件。
+/// v2.8：换挡卡里直接选「左滚轮 / 右滚轮」，改完立刻写进板子（swc / swc_left / swc_right），
+/// 板子断电重连也记得；下面一行回读板子实际认的是哪只，一眼能核对进去没有。
 struct DashSettingsView: View {
     @ObservedObject var client: BoardClient
     @ObservedObject var wifi = WifiConnector.shared
@@ -10,6 +12,8 @@ struct DashSettingsView: View {
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @AppStorage("dash_swap_lr") private var swapLR: Bool = false
     @AppStorage("dash_gear_enabled") private var gearEnabled: Bool = true
+    /// "left" 左滚轮换挡 / "right" 右滚轮换挡（默认右，和固件出厂默认一致）
+    @AppStorage("dash_swc_side") private var swcSide: String = "right"
 
     @Environment(\.dismiss) private var dismiss
 
@@ -23,6 +27,9 @@ struct DashSettingsView: View {
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private var active: Bool { client.int("op_mode") == 1 }
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
+    }
 
     var body: some View {
         NavigationStack {
@@ -75,7 +82,14 @@ struct DashSettingsView: View {
             hostField = client.host
             ssidField = wifi.ssid
             passField = wifi.pass
+            syncGearWheel()
         }
+        .onChange(of: client.reachable) { up in
+            // 刚连上（或换了板子地址）就把设置补发一遍，避免板子还是上一次的绑定
+            if up { syncGearWheel() }
+        }
+        .onChange(of: gearEnabled) { _ in syncGearWheel() }
+        .onChange(of: swcSide) { _ in syncGearWheel() }
     }
 
     // MARK: - 通用卡片
@@ -151,7 +165,7 @@ struct DashSettingsView: View {
                     Text("允许换挡")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.textColor)
-                    Text("关掉后 D / R / P 全部置灰，板子不会收到挡位指令")
+                    Text("关掉后 D / R / P 全部置灰，板子也不再认滚轮换挡")
                         .font(.system(size: 11))
                         .foregroundColor(theme.text3Color)
                 }
@@ -171,6 +185,40 @@ struct DashSettingsView: View {
                 }
             }
             .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("换挡滚轮")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("用哪只滚轮换挡")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+
+                HStack(spacing: 8) {
+                    wheelSideButton(title: "左滚轮", side: "left")
+                    wheelSideButton(title: "右滚轮", side: "right")
+                }
+
+                Text("选中的那只滚轮上下滚才换挡，另一只不换挡。这个选择会写进板子，断电、换手机、重连都还记得。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(boardSwcDotColor)
+                        .frame(width: 6, height: 6)
+                    Text(boardSwcText)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text2Color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             Divider().background(theme.borderColor)
 
@@ -197,6 +245,53 @@ struct DashSettingsView: View {
                 }
             }
         }
+    }
+
+    private func wheelSideButton(title: String, side: String) -> some View {
+        let on = swcSide == side
+        return Button {
+            guard swcSide != side else { return }
+            swcSide = side   // 赋值后由 onChange(of: swcSide) 统一下发，避免重复发
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: side == "left" ? "arrow.left" : "arrow.right")
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                        in: RoundedRectangle(cornerRadius: 11))
+            .foregroundColor(on ? theme.accentColor : theme.text2Color)
+            .overlay(RoundedRectangle(cornerRadius: 11)
+                        .stroke(on ? theme.accentColor : theme.borderColor,
+                                lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 板子实际认的是哪只滚轮（固件 v13.0 起 /api/status 带 swc_on / swc_left / swc_right）
+    private var boardSwcText: String {
+        if !client.reachable { return "板子没连上 —— 连上后这里会自动重发并显示板子的实际设置" }
+        if !client.bool("swc_on") { return "板子实际：滚轮换挡已关（只有 App 里点 D / R 才发）" }
+        let l = client.int("swc_left") == 1
+        let r = client.int("swc_right") == 1
+        let which = l && r ? "左右都行" : (l ? "左滚轮" : (r ? "右滚轮" : "两只都没绑"))
+        return "板子实际：总开关开 · \(which) 换挡"
+    }
+
+    private var boardSwcDotColor: Color {
+        guard client.reachable else { return theme.text3Color }
+        guard client.bool("swc_on") else { return theme.yellow }
+        let l = client.int("swc_left") == 1
+        let r = client.int("swc_right") == 1
+        return (l || r) ? theme.accentColor : theme.yellow
+    }
+
+    /// 把「允许换挡 + 哪只滚轮换挡」写进板子（NVS 持久化）
+    private func syncGearWheel() {
+        client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide)
     }
 
     // MARK: - 板子
@@ -351,7 +446,7 @@ struct DashSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.textColor)
                 Spacer()
-                Text("v2.7")
+                Text("v\(appVersion)")
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(theme.text3Color)
             }
