@@ -300,7 +300,7 @@ struct DashSettingsView: View {
             return "板子固件还没有这个字段（还是 v13.0 及更早），刷 v13.1 后这里会显示帧数"
         }
         let mode = client.int("gear_mode") == 1 ? "跟随车帧" : (client.int("gear_mode") == 2 ? "接管" : "待机")
-        return "上次这一格：发了 \(seq) 帧 · \(mode)（正常应是 7 帧：6 满下 + 1 回中）"
+        return "上次这一格：发了 \(seq) 帧 · \(mode)（正常应是 11 帧：10 满下 + 1 回中）"
     }
 
     private var gearBurstDotColor: Color {
