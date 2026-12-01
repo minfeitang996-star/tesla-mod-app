@@ -34,7 +34,7 @@ jobs:
       - name: Apply gear wheel side-selection + detent patch (v13)
         run: python app/firmware-patch/apply-gear-swc-v13-patch.py firmware
 
-      - name: Apply gear burst fix (v13.1: detent burst actually completes)
+      - name: Apply gear burst fix v131 (detent burst completes)
         run: python app/firmware-patch/apply-gear-burst-v131-patch.py firmware
 
       - name: Install PlatformIO
