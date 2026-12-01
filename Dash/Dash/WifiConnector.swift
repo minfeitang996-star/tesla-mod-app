@@ -2,7 +2,8 @@ import Foundation
 import UIKit
 import NetworkExtension
 
-/// 记住板子热点信息，并在未连接时尝试调用系统热点配置加入 Tesla-FSD。
+/// 记住板子热点信息，并在未连接时尝试调用系统热点配置加入特斯拉热点。
+/// v2.3：默认挡位板热点 Tesla-Gear（192.168.5.1），EAP 板仍是 Tesla-FSD（192.168.4.1）。
 /// 说明：iOS 不允许普通 App 后台强制切换 WiFi；这里先尝试 NEHotspotConfiguration，
 /// 若系统未授权则退回打开设置页手动选择一次，之后由系统记住自动回连。
 @MainActor
@@ -15,7 +16,7 @@ final class WifiConnector: ObservableObject {
     private let passKey = "board_wifi_pass"
 
     var ssid: String {
-        UserDefaults.standard.string(forKey: ssidKey) ?? "Tesla-FSD"
+        UserDefaults.standard.string(forKey: ssidKey) ?? "Tesla-Gear"
     }
 
     var pass: String {

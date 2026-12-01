@@ -277,13 +277,23 @@ struct DashView: View {
                     .minimumScaleFactor(0.65)
             }
             Spacer(minLength: 0)
+            // v2.3 自证：这条线上到底有没有 0x229。0 = 线接错了（挡位板该接 9/10）。
+            if client.reachable && rx229 >= 0 {
+                Text("0x229 \(rx229) 帧")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(rx229 > 0 ? theme.accentColor : theme.yellow)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(theme.card2Color.opacity(0.55), in: Capsule())
     }
 
+    /// 开机以来这条总线上收到的真 0x229 帧数（固件 v12.8c 起上报；老固件没有就是 -1）
+    private var rx229: Int { client.int("gear_229_rx") }
+
     private var hint: String {
-        if !client.reachable { return "未连接板子：先连 Tesla-FSD 热点" }
+        if !client.reachable { return "未连接板子：先连热点（挡位板 Tesla-Gear）" }
         if !bmsSeen { return "能量表无数：板子还没收到 BMS 0x132" }
         if !gearEnabled { return "换挡已在设置里关闭" }
         if !active { return "未激活：点顶部「激活」后才会发挡位" }

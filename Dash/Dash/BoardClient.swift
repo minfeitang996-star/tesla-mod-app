@@ -4,6 +4,15 @@ import Combine
 /// 仪表版专用：只保留「读状态 + 发指令」两件事。
 /// GET /api/status 1Hz 轮询（仪表要求低延迟，比主 App 的 2s 快一倍），POST /api/cmd 发指令；
 /// 鉴权走 Basic Auth（admin / AP 密码，跟固件网页一致）。
+///
+/// v2.3：默认连挡位板 192.168.5.1（热点 Tesla-Gear）。EAP 板 192.168.4.1 在设置里
+/// 一键切回，选过的地址会记在 UserDefaults，下次启动直接用它。
+/// 两台板子的固定地址（v2.3 起挡位板是 192.168.5.1，热点 Tesla-Gear；EAP 板照旧 192.168.4.1）
+enum BoardPreset {
+    static let gearHost = "192.168.5.1"
+    static let eapHost  = "192.168.4.1"
+}
+
 @MainActor
 final class BoardClient: ObservableObject {
     @Published var host: String {
@@ -26,7 +35,7 @@ final class BoardClient: ObservableObject {
         cfg.timeoutIntervalForRequest = 4
         cfg.timeoutIntervalForResource = 6
         session = URLSession(configuration: cfg)
-        host = UserDefaults.standard.string(forKey: "board_host") ?? "192.168.4.1"
+        host = UserDefaults.standard.string(forKey: "board_host") ?? BoardPreset.gearHost
         startPolling()
     }
 
@@ -34,7 +43,7 @@ final class BoardClient: ObservableObject {
 
     private func normalizedHost() -> String {
         var h = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        if h.isEmpty { h = "192.168.4.1" }
+        if h.isEmpty { h = BoardPreset.gearHost }
         if !h.hasPrefix("http://") && !h.hasPrefix("https://") {
             h = "http://" + h
         }

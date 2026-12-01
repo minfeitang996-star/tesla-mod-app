@@ -202,7 +202,7 @@ struct DashSettingsView: View {
                 field("板子 IP", text: $hostField)
                 Button("应用") {
                     let h = hostField.trimmingCharacters(in: .whitespacesAndNewlines)
-                    client.host = h.isEmpty ? "192.168.4.1" : h
+                    client.host = h.isEmpty ? BoardPreset.gearHost : h
                     hostMsg = "已切到 \(client.host)，等一秒看连接状态"
                 }
                 .font(.system(size: 12, weight: .semibold))
@@ -210,17 +210,28 @@ struct DashSettingsView: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(theme.accentColor, in: RoundedRectangle(cornerRadius: 10))
             }
+
+            HStack(spacing: 8) {
+                presetButton(title: "挡位板", sub: "5.1", host: BoardPreset.gearHost)
+                presetButton(title: "EAP 板", sub: "4.1", host: BoardPreset.eapHost)
+            }
+
             if let msg = hostMsg {
                 Text(msg)
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
             }
 
-            field("热点名（默认 Tesla-FSD）", text: $ssidField)
+            Text("挡位板固定 192.168.5.1 / 热点 Tesla-Gear；EAP 板还是 192.168.4.1 / Tesla-FSD。两台同时上电也不冲突，切一次就记住。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+
+            field("热点名（挡位板 Tesla-Gear）", text: $ssidField)
             field("热点密码（默认 12345678）", text: $passField)
 
             Button {
-                wifi.remember(ssid: ssidField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Tesla-FSD" : ssidField,
+                wifi.remember(ssid: ssidField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Tesla-Gear" : ssidField,
                               pass: passField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "12345678" : passField)
                 wifi.joinBoardWifi()
             } label: {
@@ -239,6 +250,30 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func presetButton(title: String, sub: String, host: String) -> some View {
+        let on = client.host == host
+        return Button {
+            client.host = host
+            hostField = host
+            hostMsg = "已切到 \(host)"
+        } label: {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(sub)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                        in: RoundedRectangle(cornerRadius: 10))
+            .foregroundColor(on ? theme.accentColor : theme.text2Color)
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                        .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 固件升级
@@ -285,7 +320,7 @@ struct DashSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.textColor)
                 Spacer()
-                Text("v2.0")
+                Text("v2.3")
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(theme.text3Color)
             }
@@ -298,8 +333,8 @@ struct DashSettingsView: View {
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(theme.text2Color)
             }
-            Text("和「车控助手 TeslaMod」是两个独立 App，可以同时装；都连同一块板子 192.168.4.1。")
-                .font(.system(size: 11))
+            Text("和「车控助手 TeslaMod」是两个独立 App，可以同时装。仪表默认连挡位板 192.168.5.1；要看 EAP 板的状态，在「板子连接」里一键切到 192.168.4.1。")
+                    .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
         }
