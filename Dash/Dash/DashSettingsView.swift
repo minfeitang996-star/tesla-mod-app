@@ -351,7 +351,7 @@ struct DashSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.textColor)
                 Spacer()
-                Text("v2.6")
+                Text("v2.7")
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(theme.text3Color)
             }

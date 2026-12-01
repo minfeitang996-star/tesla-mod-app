@@ -71,7 +71,7 @@ struct DashView: View {
                 }
                 HStack(spacing: 8) {
                     parkButton(width: min(w * 0.16, 118), height: 54)
-                    DashStatusStrip(theme: theme, client: client)
+                    DashStatusCard(theme: theme, client: client)
                 }
                 .frame(height: 54)
             }
@@ -94,8 +94,7 @@ struct DashView: View {
             Spacer(minLength: 0)
             speedRing(diameter: speedD)
             energyRing(diameter: speedD * 0.78)
-            DashStatusStrip(theme: theme, client: client)
-                .frame(height: 58)
+            DashStatusCard(theme: theme, client: client)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 if swapLR {
@@ -689,27 +688,46 @@ struct DashParkButton: View {
     }
 }
 
-// MARK: - 主界面常驻状态条（v2.6）：电池 + 四轮胎压
+// MARK: - 主界面常驻状态卡（v2.7）：一张卡装下 电池 / 四轮 / 这条线
 //
-// 不点任何按钮、不换页就能看到：SOC / 电压 / 电流 / 电池温度 + 四轮胎压。
-// 数据来自 /api/status 的 bms、tpms 子对象；没收到就显示「--」，不挡仪表。
-// 主界面只放「开车时要瞄一眼」的数；CAN 统计、抓帧这类低频诊断在设置页。
+// 开车时要瞄的数全在这一条里，不再拆成几块各占地方：
+//   左  电池：SOC%、电压、电流、电池温度
+//   中  胎压：左前 / 右前 / 左后 / 右后（bar ↔ psi 跟随设置）
+//   右  这条线：0x229 帧数、CAN 错误
+// 没收到就是「--」，不会挡住仪表。
 
-struct DashStatusStrip: View {
+struct DashStatusCard: View {
     let theme: DashTheme
     @ObservedObject var client: BoardClient
 
     @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            batteryBlock
-            tpmsBlock
+        HStack(spacing: 0) {
+            batteryPart
+                .frame(maxWidth: .infinity)
+            vLine
+            tpmsPart
+                .frame(maxWidth: .infinity)
+            vLine
+            busPart
+                .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
     }
 
-    // MARK: 电池
+    private var vLine: some View {
+        Rectangle()
+            .fill(theme.borderColor)
+            .frame(width: 1, height: 30)
+    }
+
+    // MARK: 电池段
 
     private var bms: [String: Any] { client.dict("bms") }
     private var bmsSeen: Bool { (bms["seen"] as? NSNumber)?.boolValue ?? false }
@@ -750,48 +768,42 @@ struct DashStatusStrip: View {
         return "\(Int(lo.rounded()))~\(Int(hi.rounded()))"
     }
 
-    private var batteryBlock: some View {
-        HStack(spacing: 8) {
+    private var batteryPart: some View {
+        HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(socText)
-                        .font(.system(size: 22, weight: .black, design: .rounded))
+                        .font(.system(size: 19, weight: .black, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(socColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text("%")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundColor(theme.text3Color)
                 }
                 Text("电池")
-                    .font(.system(size: 9))
+                    .font(.system(size: 8))
                     .foregroundColor(theme.text3Color)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(voltText) V")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(voltText)V")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundColor(bmsSeen ? theme.textColor : theme.text3Color)
-                Text("\(ampText) A")
-                    .font(.system(size: 10, design: .monospaced))
+                Text("\(ampText)A")
+                    .font(.system(size: 9, design: .monospaced))
                     .foregroundColor(theme.text2Color)
-                Text("\(tempText) ℃")
+                Text("\(tempText)℃")
                     .font(.system(size: 9, design: .monospaced))
                     .foregroundColor(theme.text3Color)
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
-        .frame(height: 50)
-        .frame(maxWidth: 118, alignment: .leading)
-        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 11))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11)
-                .stroke(bmsSeen ? theme.accentColor.opacity(0.35) : theme.borderColor, lineWidth: 1)
-        )
+        .padding(.leading, 9)
+        .padding(.trailing, 5)
     }
 
-    // MARK: 胎压
+    // MARK: 胎压段
 
     private var tpms: [String: Any] { client.dict("tpms") }
     private var tpmsSeen: Bool { (tpms["seen"] as? NSNumber)?.boolValue ?? false }
@@ -834,15 +846,15 @@ struct DashStatusStrip: View {
         return theme.textColor
     }
 
-    private var tpmsBlock: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
+    private var tpmsPart: some View {
+        VStack(spacing: 1) {
+            HStack(spacing: 3) {
                 Text("胎压")
-                    .font(.system(size: 9))
+                    .font(.system(size: 8))
                     .foregroundColor(theme.text3Color)
                 Text(unitText)
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundColor(theme.text3Color.opacity(0.8))
+                    .font(.system(size: 7, weight: .semibold))
+                    .foregroundColor(theme.text3Color.opacity(0.75))
                 Spacer(minLength: 0)
                 if tpmsSeen {
                     Circle()
@@ -850,39 +862,73 @@ struct DashStatusStrip: View {
                         .frame(width: 4, height: 4)
                 }
             }
-            HStack(spacing: 4) {
+            .padding(.horizontal, 7)
+            HStack(spacing: 2) {
                 tireMicro(0, "左前")
                 tireMicro(1, "右前")
                 tireMicro(2, "左后")
                 tireMicro(3, "右后")
             }
+            .padding(.horizontal, 4)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .frame(height: 50)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 11))
-        .overlay(
-            RoundedRectangle(cornerRadius: 11)
-                .stroke(tpmsSeen ? theme.blueColor.opacity(0.35) : theme.borderColor, lineWidth: 1)
-        )
+        .padding(.vertical, 4)
     }
 
     private func tireMicro(_ position: Int, _ label: String) -> some View {
         let slot = tireSlot(position)
         return VStack(spacing: 0) {
             Text(label)
-                .font(.system(size: 8))
+                .font(.system(size: 7))
                 .foregroundColor(theme.text3Color)
                 .lineLimit(1)
             Text(pressureText(slot))
-                .font(.system(size: 14, weight: .black, design: .rounded))
+                .font(.system(size: 12, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(pressureColor(slot))
                 .lineLimit(1)
-                .minimumScaleFactor(0.55)
+                .minimumScaleFactor(0.5)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 这条线段
+
+    private var rx229: Int { client.int("gear_229_rx") }
+
+    private var errText: String {
+        let e = client.int("crc_errors")
+        if e < 0 { return "错误 --" }
+        return e == 0 ? "错误 0" : "错误 \(e)"
+    }
+
+    private var errColor: Color {
+        let e = client.int("crc_errors")
+        return e > 0 ? theme.yellow : theme.text3Color
+    }
+
+    private var busPart: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 3) {
+                Circle()
+                    .fill(rx229 > 0 ? theme.accentColor : theme.yellow)
+                    .frame(width: 4, height: 4)
+                Text("0x229")
+                    .font(.system(size: 8, design: .monospaced))
+                    .foregroundColor(theme.text3Color)
+            }
+            Text(rx229 < 0 ? "--" : "\(rx229) 帧")
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundColor(rx229 > 0 ? theme.accentColor : theme.yellow)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(errText)
+                .font(.system(size: 8, design: .monospaced))
+                .foregroundColor(errColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
