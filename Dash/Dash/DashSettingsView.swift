@@ -60,15 +60,8 @@ struct DashSettingsView: View {
         .sheet(isPresented: $showDiag) {
             DashDataPanel(theme: theme, client: client) { showDiag = false }
         }
-        .fileImporter(isPresented: $showPicker,
-                      allowedContentTypes: [.data],
-                      allowsMultipleSelection: false) { result in
-            switch result {
-            case .success(let urls):
-                if let u = urls.first { client.uploadFirmware(u) }
-            case .failure:
-                break
-            }
+                .sheet(isPresented: $showPicker) {
+            FirmwarePicker { url in client.uploadFirmware(url) }
         }
         .alert("停用板子？", isPresented: $confirmStop) {
             Button("取消", role: .cancel) { }
@@ -218,6 +211,16 @@ struct DashSettingsView: View {
                         .foregroundColor(theme.text2Color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(gearBurstDotColor)
+                        .frame(width: 6, height: 6)
+                    Text(gearBurstText)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text2Color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Divider().background(theme.borderColor)
@@ -287,6 +290,22 @@ struct DashSettingsView: View {
         let l = client.int("swc_left") == 1
         let r = client.int("swc_right") == 1
         return (l || r) ? theme.accentColor : theme.yellow
+    }
+
+    /// v2.9：这一格到底发出去几帧（固件 v13.1 起 /api/status 带 gear_seq_tx）
+    private var gearBurstText: String {
+        guard client.reachable else { return "这一格发了 0 帧 —— 板子没连上" }
+        let seq = client.int("gear_seq_tx")
+        if seq < 0 {
+            return "板子固件还没有这个字段（还是 v13.0 及更早），刷 v13.1 后这里会显示帧数"
+        }
+        let mode = client.int("gear_mode") == 1 ? "跟随车帧" : (client.int("gear_mode") == 2 ? "接管" : "待机")
+        return "上次这一格：发了 \(seq) 帧 · \(mode)（正常应是 7 帧：6 满下 + 1 回中）"
+    }
+
+    private var gearBurstDotColor: Color {
+        guard client.reachable, client.int("gear_seq_tx") > 0 else { return theme.text3Color }
+        return client.int("gear_seq_tx") >= 6 ? theme.accentColor : theme.yellow
     }
 
     /// 把「允许换挡 + 哪只滚轮换挡」写进板子（NVS 持久化）
@@ -404,7 +423,23 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。传完板子自己重启，等 20 秒再连，回来先确认版本号。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
+            Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。v2.9 起不再按文件类型过滤，.bin 也能点；iCloud 没下载的会先自动下载。传完板子自己重启，等 20 秒再连，回来先确认版本号。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
+
+            Button {
+                let h = client.host.hasPrefix("http") ? client.host : "http://" + client.host
+                if let u = URL(string: h + "/") { UIApplication.shared.open(u) }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "safari")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("选不了？用 Safari 打开板子网页上传")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(theme.text2Color)
+            }
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
@@ -464,5 +499,38 @@ struct DashSettingsView: View {
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+// MARK: - 固件选择器（v2.9）
+
+/// 用 UIKit 的文档选择器代替 SwiftUI 的 fileImporter：
+/// 1) 不再按「数据类」过滤 —— .bin 这种没注册类型的文件也能点选（之前是灰的、右上角确认点不动）；
+/// 2) asCopy = true —— iCloud 上没下载的文件会先取到本地副本，不会出现「看得到、读不到」。
+struct FirmwarePicker: UIViewControllerRepresentable {
+    var onPick: (URL) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: [.item, .data], asCopy: true)
+        vc.allowsMultipleSelection = false
+        vc.shouldShowFileExtensions = true
+        vc.delegate = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController,
+                            didPickDocumentsAt urls: [URL]) {
+            if let u = urls.first { onPick(u) }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
     }
 }
