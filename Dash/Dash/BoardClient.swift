@@ -147,6 +147,19 @@ final class BoardClient: ObservableObject {
     @Published var otaBusy = false
     @Published var otaText = ""
     @Published var otaFailed = false
+    /// v2.12：记下这次选的包，刷完回读板子版本好对照，不再靠人记。
+    @Published var otaFileName = ""
+    @Published var otaFileSize = 0
+
+    /// v2.12：板子自己报的固件版本（固件 v13.x 起 /api/status 带 fw_version / fw_build）
+    var boardFwVersion: String? { string("fw_version") }
+    var boardFwBuild: String? { string("fw_build") }
+    var boardFwText: String {
+        guard reachable else { return "未连接" }
+        guard let v = boardFwVersion, !v.isEmpty else { return "老固件没上报版本" }
+        let b = boardFwBuild ?? ""
+        return b.isEmpty ? v : "\(v) · \(b)"
+    }
 
     private var otaTimer: Timer?
 
@@ -188,6 +201,8 @@ final class BoardClient: ObservableObject {
 
         otaBusy = true
         otaFailed = false
+        otaFileName = name
+        otaFileSize = data.count
         otaText = "上传中 0%（\(data.count / 1024) KB）"
 
         let task = s.uploadTask(with: req, from: body) { [weak self] d, resp, err in

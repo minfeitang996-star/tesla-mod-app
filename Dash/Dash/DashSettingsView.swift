@@ -31,6 +31,36 @@ struct DashSettingsView: View {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
     }
 
+    // v2.12：固件版本对照 —— 板子报的是哪个版本、这次选的是哪个、刷完回读对不对得上
+    private var otaTargetVersion: String? {
+        let n = client.otaFileName
+        guard !n.isEmpty else { return nil }
+        let re = try? NSRegularExpression(pattern: "v(\\d+\\.\\d+(?:\\.\\d+)?)",
+                                         options: [.caseInsensitive])
+        guard let m = re?.firstMatch(in: n, options: [], range: NSRange(n.startIndex..., in: n)),
+              let r = Range(m.range(at: 1), in: n) else { return nil }
+        return "v" + String(n[r])
+    }
+
+    private var otaTargetText: String {
+        guard !client.otaFileName.isEmpty else { return "还没选文件" }
+        let kb = client.otaFileSize / 1024
+        if let v = otaTargetVersion { return "\(v) · \(kb) KB" }
+        return "\(kb) KB（文件名里没有版本号）"
+    }
+
+    /// 刷完回读：板子报上来的版本和这次文件对得上才算成，不给假成功
+    private var otaCheck: (text: String, ok: Bool)? {
+        guard !client.otaFileName.isEmpty, !client.otaBusy,
+              let target = otaTargetVersion,
+              let board = client.string("fw_version") else { return nil }
+        func norm(_ s: String) -> String {
+            s.lowercased().replacingOccurrences(of: " ", with: "")
+        }
+        if norm(board).contains(norm(target)) { return ("回读 \(target)，对上了", true) }
+        return ("回读 \(board)，不是 \(target)：没对上", false)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -300,12 +330,12 @@ struct DashSettingsView: View {
             return "板子固件还没有这个字段（还是 v13.0 及更早），刷 v13.1 后这里会显示帧数"
         }
         let mode = client.int("gear_mode") == 1 ? "跟随车帧" : (client.int("gear_mode") == 2 ? "接管" : "待机")
-        return "上次这一格：发了 \(seq) 帧 · \(mode)（正常应是 6 帧：半挡 1 + 全挡 4 + 回中 1）"
+        return "上次这一格：发了 \(seq) 帧 · \(mode)（v13.4 正常应是 4 帧：半挡 1 + 全挡 3，回中由车自己的帧接上）"
     }
 
     private var gearBurstDotColor: Color {
         guard client.reachable, client.int("gear_seq_tx") > 0 else { return theme.text3Color }
-        return client.int("gear_seq_tx") >= 6 ? theme.accentColor : theme.yellow
+        return client.int("gear_seq_tx") >= 4 ? theme.accentColor : theme.yellow
     }
 
     /// 把「允许换挡 + 哪只滚轮换挡」写进板子（NVS 持久化）
@@ -416,6 +446,37 @@ struct DashSettingsView: View {
             }
             .disabled(client.otaBusy)
 
+            // v2.12：版本全透明 —— 板子现在是什么、这次刷的是哪个、刷完对不对得上
+            VStack(spacing: 7) {
+                HStack(spacing: 6) {
+                    Text("板子现在")
+                        .foregroundColor(theme.text3Color)
+                    Spacer(minLength: 6)
+                    Text(client.boardFwText)
+                        .foregroundColor(client.reachable ? theme.textColor : theme.yellow)
+                }
+                HStack(spacing: 6) {
+                    Text("这次要刷")
+                        .foregroundColor(theme.text3Color)
+                    Spacer(minLength: 6)
+                    Text(otaTargetText)
+                        .foregroundColor(client.otaFileName.isEmpty ? theme.text3Color : theme.textColor)
+                }
+                if let c = otaCheck {
+                    HStack(spacing: 6) {
+                        Text("回读结果")
+                            .foregroundColor(theme.text3Color)
+                        Spacer(minLength: 6)
+                        Text(c.text)
+                            .foregroundColor(c.ok ? theme.accentColor : theme.red)
+                    }
+                }
+            }
+            .font(.system(size: 12, design: .monospaced))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 10)
+            .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
+
             if !client.otaText.isEmpty {
                 Text(client.otaText)
                     .font(.system(size: 12, weight: .medium))
@@ -423,7 +484,7 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。v2.9 起不再按文件类型过滤，.bin 也能点；iCloud 没下载的会先自动下载。传完板子自己重启，等 20 秒再连，回来先确认版本号。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
+            Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。v2.9 起不再按文件类型过滤，.bin 也能点；iCloud 没下载的会先自动下载。传完板子自己重启，等 20 秒再连，上面「回读结果」会自动核对版本对不对得上。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
 
             Button {
                 let h = client.host.hasPrefix("http") ? client.host : "http://" + client.host
