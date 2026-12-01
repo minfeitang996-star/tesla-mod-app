@@ -46,7 +46,14 @@ struct DashboardView: View {
             if !client.reachable {
                 wifi.joinBoardWifi()
             }
+            syncGearWheel()
         }
+        // 板子连上就先把它自己的设置对齐（否则手机上点了开关，板子还按老设置认滚轮）
+        .onChange(of: client.reachable) { reachable in
+            if reachable { syncGearWheel() }
+        }
+        .onChange(of: gearWheelEnabled) { _ in syncGearWheel() }
+        .onChange(of: gearWheelSideRaw) { _ in syncGearWheel() }
     }
 
     // MARK: - 品牌头
@@ -276,6 +283,12 @@ struct DashboardView: View {
                 wheelCell(.left)
                 wheelCell(.right)
             }
+            if client.reachable {
+                Text(boardSwcText)
+                    .font(.system(size: 10))
+                    .foregroundColor(AppTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(gearHint)
                 .font(.system(size: 11))
                 .foregroundColor(wheelUsable && (gearSpeed ?? -1) <= 1.5 ? AppTheme.accent : AppTheme.yellow)
@@ -286,6 +299,28 @@ struct DashboardView: View {
                     .foregroundColor(AppTheme.text3)
             }
         }
+    }
+
+    /// 把 App 的「挡位滚轮总开关 / 左滚轮 / 右滚轮」真正下发到挡位板。
+    /// 板子按自己的 NVS（v13 起）决定认哪只滚轮的挡位，手机只负责设定。
+    private func syncGearWheel() {
+        guard client.reachable else { return }
+        client.send("swc", gearWheelEnabled)
+        client.send("swc_left", gearWheelSide == .left)
+        client.send("swc_right", gearWheelSide == .right)
+    }
+
+    /// 板子回读：确认设置真的落到了板子上（固件 v13 起有 swc_on / swc_left / swc_right）
+    private var boardSwcText: String {
+        let on = client.int("swc_on")
+        let left = client.int("swc_left")
+        let right = client.int("swc_right")
+        if on < 0 { return "板子还没上报滚轮设置（固件低于 v13）" }
+        var sides: [String] = []
+        if left == 1 { sides.append("左") }
+        if right == 1 { sides.append("右") }
+        let sideText = sides.isEmpty ? "两侧都不换挡" : sides.joined(separator: "+") + "滚轮换挡"
+        return "板子实际：总开关\(on == 1 ? "开" : "关") · \(sideText)"
     }
 
     private func sendGear(_ action: GearAction) {

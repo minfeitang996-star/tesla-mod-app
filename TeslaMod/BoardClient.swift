@@ -18,6 +18,10 @@ final class BoardClient: ObservableObject {
 
     private let user = "admin"
     private let pass = "12345678"
+
+    /// 状态轮询间隔。原来是 2 s，滚轮换挡的「当前挡位 / 上次结果」要 2 秒才动一次，
+    /// 看起来就是"按了半天没反应"。0.5 s 足够顺，也还扛得住这块板子的 web 服务。
+    static let statusPollSeconds: TimeInterval = 0.5
     private var session: URLSession!
     private var timer: Timer?
     private var auxTick = 0
@@ -55,11 +59,13 @@ final class BoardClient: ObservableObject {
 
     private func startPolling() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: BoardClient.statusPollSeconds, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.refresh()
-                self?.auxTick += 1
-                if self?.auxTick ?? 0 % 3 == 0 { self?.refreshAux() }
+                guard let self = self else { return }
+                self.refresh()
+                self.auxTick += 1
+                // /api/aux 是黑匣子/能力/画像那套重接口，10 个状态周期（约 5 s）拉一次即可。
+                if self.auxTick % 10 == 0 { self.refreshAux() }
             }
         }
         refresh()
