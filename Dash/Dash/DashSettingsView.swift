@@ -18,6 +18,7 @@ struct DashSettingsView: View {
     @State private var passField = ""
     @State private var showPicker = false
     @State private var confirmStop = false
+    @State private var showDiag = false
     @State private var hostMsg: String?
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
@@ -30,6 +31,7 @@ struct DashSettingsView: View {
                     themeCard
                     gearCard
                     boardCard
+                    diagCard
                     otaCard
                     aboutCard
                 }
@@ -48,6 +50,9 @@ struct DashSettingsView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .sheet(isPresented: $showDiag) {
+            DashDataPanel(theme: theme, client: client) { showDiag = false }
+        }
         .fileImporter(isPresented: $showPicker,
                       allowedContentTypes: [.data],
                       allowsMultipleSelection: false) { result in
@@ -313,6 +318,32 @@ struct DashSettingsView: View {
 
     // MARK: - 关于
 
+    private var diagCard: some View {
+        card("诊断（低频，开车不用看）") {
+            Text("主界面已经常驻显示 SOC / 电压 / 电流 / 电池温度 / 四轮胎压。这里放排查用的：CAN 收发烧写计数、复位计数、按 ID 抓原始帧（板子 82 端口）。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                showDiag = true
+            } label: {
+                HStack {
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("打开诊断面板")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundColor(theme.textColor)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
     private var aboutCard: some View {
         card("关于") {
             HStack {
@@ -320,7 +351,7 @@ struct DashSettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.textColor)
                 Spacer()
-                Text("v2.5")
+                Text("v2.6")
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(theme.text3Color)
             }

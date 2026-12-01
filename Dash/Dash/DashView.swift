@@ -14,7 +14,6 @@ struct DashView: View {
     @AppStorage("dash_gear_enabled") private var gearEnabled: Bool = true
 
     @State private var showSettings = false
-    @State private var showData = false
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
 
@@ -39,12 +38,6 @@ struct DashView: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, landscape ? 4 : 8)
                 }
-                if showData {
-                    DashDataPanel(theme: theme, client: client) {
-                        withAnimation(.easeOut(duration: 0.16)) { showData = false }
-                    }
-                    .transition(.opacity)
-                }
             }
             .frame(width: w, height: h)
         }
@@ -64,7 +57,7 @@ struct DashView: View {
 
     private func landscapeBody(w: CGFloat, h: CGFloat) -> some View {
         let btnW = max(76, w * 0.15)
-        let ring = min(h - 124, (w * 0.68 - 26) / 2)
+        let ring = min(h - 152, (w * 0.68 - 26) / 2)
         return HStack(spacing: 8) {
             if swapLR {
                 reverseButton.frame(width: btnW)
@@ -76,7 +69,11 @@ struct DashView: View {
                     speedRing(diameter: ring)
                     energyRing(diameter: ring)
                 }
-                parkButton(width: min(w * 0.30, 180), height: 52)
+                HStack(spacing: 8) {
+                    parkButton(width: min(w * 0.16, 118), height: 54)
+                    DashStatusStrip(theme: theme, client: client)
+                }
+                .frame(height: 54)
             }
             .frame(maxWidth: .infinity)
             if swapLR {
@@ -92,11 +89,13 @@ struct DashView: View {
     }
 
     private func portraitBody(w: CGFloat, h: CGFloat) -> some View {
-        let speedD = min(w - 44, h * 0.34)
+        let speedD = min(w - 44, h * 0.30)
         return VStack(spacing: 10) {
             Spacer(minLength: 0)
             speedRing(diameter: speedD)
             energyRing(diameter: speedD * 0.78)
+            DashStatusStrip(theme: theme, client: client)
+                .frame(height: 58)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 if swapLR {
@@ -143,20 +142,6 @@ struct DashView: View {
                         .background(theme.accentColor, in: Capsule())
                         .foregroundColor(theme.bgColor)
                 }
-            }
-            Button {
-                withAnimation(.easeOut(duration: 0.16)) { showData = true }
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "battery.75")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(socShort)
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .foregroundColor(socValue == nil ? theme.text2Color : theme.accentColor)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(theme.card2Color, in: Capsule())
             }
             Button {
                 showSettings = true
@@ -704,6 +689,203 @@ struct DashParkButton: View {
     }
 }
 
+// MARK: - 主界面常驻状态条（v2.6）：电池 + 四轮胎压
+//
+// 不点任何按钮、不换页就能看到：SOC / 电压 / 电流 / 电池温度 + 四轮胎压。
+// 数据来自 /api/status 的 bms、tpms 子对象；没收到就显示「--」，不挡仪表。
+// 主界面只放「开车时要瞄一眼」的数；CAN 统计、抓帧这类低频诊断在设置页。
+
+struct DashStatusStrip: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+
+    @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            batteryBlock
+            tpmsBlock
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 电池
+
+    private var bms: [String: Any] { client.dict("bms") }
+    private var bmsSeen: Bool { (bms["seen"] as? NSNumber)?.boolValue ?? false }
+
+    private func dbl(_ d: [String: Any], _ k: String) -> Double? {
+        (d[k] as? NSNumber)?.doubleValue
+    }
+
+    private var soc: Double? { dbl(bms, "soc") }
+    private var volt: Double? { dbl(bms, "voltage") }
+    private var amp: Double? { dbl(bms, "current") }
+    private var tempOK: Bool { (bms["temp_ok"] as? NSNumber)?.boolValue ?? false }
+
+    private var socText: String {
+        guard let s = soc else { return "--" }
+        return "\(Int(s.rounded()))"
+    }
+
+    private var socColor: Color {
+        guard let s = soc else { return theme.text3Color }
+        if s < 20 { return theme.red }
+        if s < 50 { return theme.yellow }
+        return theme.accentColor
+    }
+
+    private var voltText: String {
+        guard let v = volt else { return "--" }
+        return String(format: "%.0f", v)
+    }
+
+    private var ampText: String {
+        guard let i = amp else { return "--" }
+        return String(format: "%+.0f", i)
+    }
+
+    private var tempText: String {
+        guard tempOK, let lo = dbl(bms, "temp_min"), let hi = dbl(bms, "temp_max") else { return "--" }
+        return "\(Int(lo.rounded()))~\(Int(hi.rounded()))"
+    }
+
+    private var batteryBlock: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(socText)
+                        .font(.system(size: 22, weight: .black, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(socColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    Text("%")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(theme.text3Color)
+                }
+                Text("电池")
+                    .font(.system(size: 9))
+                    .foregroundColor(theme.text3Color)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(voltText) V")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundColor(bmsSeen ? theme.textColor : theme.text3Color)
+                Text("\(ampText) A")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(theme.text2Color)
+                Text("\(tempText) ℃")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .frame(height: 50)
+        .frame(maxWidth: 118, alignment: .leading)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 11))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(bmsSeen ? theme.accentColor.opacity(0.35) : theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    // MARK: 胎压
+
+    private var tpms: [String: Any] { client.dict("tpms") }
+    private var tpmsSeen: Bool { (tpms["seen"] as? NSNumber)?.boolValue ?? false }
+
+    private func slots(_ key: String) -> [Double?] {
+        guard let arr = tpms[key] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i -> Double? in
+            guard i < arr.count else { return nil }
+            return (arr[i] as? NSNumber)?.doubleValue
+        }
+    }
+
+    private func posSlots() -> [Int?] {
+        guard let arr = tpms["pos"] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i -> Int? in
+            guard i < arr.count else { return nil }
+            return (arr[i] as? NSNumber)?.intValue
+        }
+    }
+
+    private func tireSlot(_ position: Int) -> Int {
+        let pos = posSlots()
+        if let idx = pos.firstIndex(where: { (v: Int?) -> Bool in (v ?? -1) == position }) { return idx }
+        return position
+    }
+
+    private var unitText: String { psiUnit ? "psi" : "bar" }
+
+    private func pressureText(_ slot: Int) -> String {
+        guard let mbar = slots("mbar")[slot] else { return "--" }
+        if psiUnit { return String(format: "%.1f", mbar / 68.9476) }
+        return String(format: "%.2f", mbar / 100.0)
+    }
+
+    private func pressureColor(_ slot: Int) -> Color {
+        guard let mbar = slots("mbar")[slot] else { return theme.text3Color }
+        let bar = mbar / 100.0
+        if bar < 2.0 { return theme.red }
+        if bar < 2.2 || bar > 3.2 { return theme.yellow }
+        return theme.textColor
+    }
+
+    private var tpmsBlock: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Text("胎压")
+                    .font(.system(size: 9))
+                    .foregroundColor(theme.text3Color)
+                Text(unitText)
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundColor(theme.text3Color.opacity(0.8))
+                Spacer(minLength: 0)
+                if tpmsSeen {
+                    Circle()
+                        .fill(theme.accentColor)
+                        .frame(width: 4, height: 4)
+                }
+            }
+            HStack(spacing: 4) {
+                tireMicro(0, "左前")
+                tireMicro(1, "右前")
+                tireMicro(2, "左后")
+                tireMicro(3, "右后")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .frame(height: 50)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 11))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11)
+                .stroke(tpmsSeen ? theme.blueColor.opacity(0.35) : theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    private func tireMicro(_ position: Int, _ label: String) -> some View {
+        let slot = tireSlot(position)
+        return VStack(spacing: 0) {
+            Text(label)
+                .font(.system(size: 8))
+                .foregroundColor(theme.text3Color)
+                .lineLimit(1)
+            Text(pressureText(slot))
+                .font(.system(size: 14, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(pressureColor(slot))
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
 // MARK: - 电池 / 胎压面板（v2.4）
 //
 // 数据全部来自板子 /api/status 里本来就有的两个子对象（固件 v12.9 一直在上报，App 之前只是没画）：
@@ -764,7 +946,7 @@ struct DashDataPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("电池与胎压")
+            Text("诊断 · 电池 / 胎压 / CAN")
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundColor(theme.textColor)
             Text("9、10 针 Vehicle CAN")
