@@ -46,13 +46,7 @@ def sub(path: Path, old: str, new: str, label: str) -> bool:
     return True
 
 
-SWC_STATE = """// How many failed sends one detent may absorb before it is given up on. A
-// loaded bus loses arbitration for a frame now and then; aborting after the
-// second failure is exactly what turned a 6-frame detent back into "one frame
-// on the wire, nothing shifts".
-static constexpr uint32_t GEAR_WHEEL_TX_RETRY_BUDGET = 6u;
-
-// ── Which scroll wheel shifts (and whether the wheel path is on) ──────────────
+SWC_STATE = """// ── Which scroll wheel shifts (and whether the wheel path is on) ──────────────
 // The App's 挡位滚轮 settings (总开关 / 左滚轮 / 右滚轮) are pushed here through
 // /api/cmd and persisted in their own NVS namespace, so the board — not the
 // phone — decides which detents may shift. Before this the firmware accepted
@@ -171,7 +165,12 @@ def main() -> int:
               "// bus; six give the arbitration loss/retry budget room to still land a detent.\n"
               "static constexpr uint8_t  GEAR_WHEEL_POS_FRAMES     = 6;\n"
               "// Hard stop for the whole burst, whatever the pacing task is doing.\n"
-              "static constexpr uint32_t GEAR_WHEEL_BURST_GUARD_MS = 600u;",
+              "static constexpr uint32_t GEAR_WHEEL_BURST_GUARD_MS = 600u;\n"
+              "// How many failed sends one detent may absorb before it is given up on. A\n"
+              "// loaded bus loses arbitration for a frame now and then; aborting after the\n"
+              "// second failure is exactly what turned a detent back into \"one frame on the\n"
+              "// wire, nothing shifts\".\n"
+              "static constexpr uint32_t GEAR_WHEEL_TX_RETRY_BUDGET = 6u;",
               "main.cpp detent frames")
 
     # 4) retry pacing
