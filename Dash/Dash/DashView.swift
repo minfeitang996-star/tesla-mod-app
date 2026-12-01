@@ -717,6 +717,8 @@ struct DashDataPanel: View {
     let close: () -> Void
 
     @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
+    @AppStorage("dash_log_ids") private var idFilter: String = "229"
+    @ObservedObject private var stream = CANStream.shared
 
     var body: some View {
         GeometryReader { geo in
@@ -724,27 +726,38 @@ struct DashDataPanel: View {
             ZStack {
                 theme.bgColor.opacity(0.97).ignoresSafeArea()
                     .onTapGesture { close() }
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     header
-                    if landscape {
-                        HStack(alignment: .top, spacing: 12) {
-                            bmsCard
-                            tpmsCard
-                        }
-                    } else {
-                        VStack(spacing: 10) {
-                            bmsCard
-                            tpmsCard
+                    ScrollView(.vertical, showsIndicators: false) {
+                        if landscape {
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(spacing: 10) {
+                                    bmsCard
+                                    canBusCard
+                                }
+                                VStack(spacing: 10) {
+                                    tpmsCard
+                                    canLogCard
+                                }
+                            }
+                        } else {
+                            VStack(spacing: 10) {
+                                bmsCard
+                                tpmsCard
+                                canBusCard
+                                canLogCard
+                            }
                         }
                     }
                     footer
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, landscape ? 10 : 40)
-                .padding(.bottom, landscape ? 8 : 30)
+                .padding(.bottom, landscape ? 6 : 26)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
+        .onDisappear { stream.stop() }
     }
 
     // MARK: 顶部 / 底部
@@ -1066,6 +1079,206 @@ struct DashDataPanel: View {
         .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
     }
 
+    // MARK: CAN 总线卡
+
+    private func groupNum(_ v: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.groupingSeparator = " "
+        return f.string(from: NSNumber(value: v)) ?? "\(v)"
+    }
+
+    private func n(_ key: String) -> String {
+        let v = client.int(key)
+        return v < 0 ? "-" : groupNum(v)
+    }
+
+    private var fpsText: String {
+        guard let f = client.double("fps") else { return "--" }
+        return String(format: "%.0f", f)
+    }
+
+    private var errColor: Color {
+        let e = client.int("crc_errors")
+        return e > 0 ? theme.yellow : theme.accentColor
+    }
+
+    private var canBusCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                badge("C", theme.blueColor)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("CAN 总线")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                    Text("9、10 这条线的收 / 发 / 错")
+                        .font(.system(size: 8))
+                        .foregroundColor(theme.text3Color)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    client.send("can_counters_reset", true)
+                } label: {
+                    Text("复位计数")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(theme.text2Color)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(theme.card2Color, in: Capsule())
+                }
+            }
+
+            HStack(spacing: 6) {
+                metricTile("接收", n("rx_count"), "")
+                metricTile("发送", n("tx_count"), "")
+                metricTile("改写", n("tx_modified"), "")
+                metricTile("帧/秒", fpsText, "")
+            }
+
+            HStack(spacing: 6) {
+                textPill("CAN 错误 \(n("crc_errors"))", errColor)
+                Spacer(minLength: 0)
+            }
+
+            hairline
+
+            HStack(spacing: 5) {
+                Text("RX 丢 \(n("rx_missed_count")) · 总线 \(n("bus_error_count")) · 发送失败 \(n("tx_failed_count"))")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(theme.text3Color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    // MARK: CAN 日志卡（板子 82 端口 /stream，candump 格式）
+
+    private var canLogCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                badge("L", theme.yellow)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("CAN 日志")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(theme.textColor)
+                    Text("82 端口 /stream · 原样 candump")
+                        .font(.system(size: 8, design: .monospaced))
+                        .foregroundColor(theme.text3Color)
+                }
+                Spacer(minLength: 0)
+                Circle()
+                    .fill(stream.running ? theme.accentColor : theme.text3Color)
+                    .frame(width: 6, height: 6)
+                Text(stream.running ? "采集中" : "空闲")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(stream.running ? theme.accentColor : theme.text3Color)
+            }
+
+            HStack(spacing: 6) {
+                TextField("过滤 ID：229 或 229,3C2，空 = 全收", text: $idFilter)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(theme.textColor)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 8))
+                Button {
+                    if stream.running {
+                        stream.stop()
+                    } else {
+                        idFilter = idFilter.trimmingCharacters(in: .whitespaces)
+                        stream.start(host: client.host, ids: idFilter)
+                    }
+                } label: {
+                    Text(stream.running ? "停止" : "开始")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(stream.running ? theme.red : theme.bgColor)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(stream.running ? theme.red.opacity(0.18) : theme.accentColor,
+                                    in: Capsule())
+                        .overlay(
+                            Capsule().stroke(stream.running ? theme.red.opacity(0.55) : .clear,
+                                             lineWidth: 1)
+                        )
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text("收到 \(stream.received) 帧")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundColor(theme.text2Color)
+                if !stream.statusText.isEmpty {
+                    Text(stream.statusText)
+                        .font(.system(size: 8, design: .monospaced))
+                        .foregroundColor(theme.text3Color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                Spacer(minLength: 0)
+            }
+
+            logList
+
+            Text(stream.running
+                 ? "正在抓：板子只服务一个客户端，网页那边的采集会被顶掉"
+                 : "0x229 只在转方向盘时才有帧；不动是 0 帧属于正常")
+                .font(.system(size: 9))
+                .foregroundColor(theme.text3Color)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var logList: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                if stream.lines.isEmpty {
+                    Text(stream.errorText ?? "点「开始」抓帧")
+                        .font(.system(size: 10))
+                        .foregroundColor(stream.errorText == nil ? theme.text3Color : theme.red)
+                        .padding(.vertical, 6).padding(.horizontal, 8)
+                } else {
+                    ForEach(stream.lines) { line in
+                        HStack(spacing: 6) {
+                            Text(line.t)
+                                .foregroundColor(theme.text3Color)
+                                .frame(width: 52, alignment: .leading)
+                            Text(line.canID)
+                                .foregroundColor(theme.accentColor)
+                            Text(line.data)
+                                .foregroundColor(theme.textColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.system(size: 10, design: .monospaced))
+                        .padding(.horizontal, 8)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: 98)
+        .background(theme.card2Color.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+    }
+
     // MARK: 小零件
 
     private func badge(_ letter: String, _ color: Color) -> some View {
@@ -1111,5 +1324,136 @@ struct DashDataPanel: View {
         Rectangle()
             .fill(theme.borderColor)
             .frame(height: 1)
+    }
+}
+
+// MARK: - CAN 原始流（板子 82 端口 /stream，candump 格式）
+//
+// 固件 http_can_stream.cpp 的接口：GET http://<板子地址>:82/stream?ids=229&meta=1
+// 回 text/plain，连接不关；每帧一行 (秒.微秒) can0 229#HEX…
+// 没有 Origin 的请求（App、curl）照发；Host 必须是板子自己的名字（192.168.x.x）。
+// 板子一次只服务一个流客户端，网页那边在抓会被顶掉。
+
+final class CANStream: NSObject, ObservableObject, URLSessionDataDelegate {
+    static let shared = CANStream()
+
+    struct Line: Identifiable {
+        let id = UUID()
+        let t: String
+        let canID: String
+        let data: String
+    }
+
+    @Published private(set) var lines: [Line] = []
+    @Published private(set) var running = false
+    @Published private(set) var received = 0
+    @Published private(set) var statusText = ""
+    @Published private(set) var errorText: String?
+
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var buffer = ""
+
+    func start(host: String, ids: String) {
+        stop()
+        lines = []
+        received = 0
+        errorText = nil
+        buffer = ""
+        statusText = "连接中…"
+
+        var comps = URLComponents()
+        comps.scheme = "http"
+        comps.host = host
+        comps.port = 82
+        comps.path = "/stream"
+        var items = [URLQueryItem(name: "meta", value: "1")]
+        let clean = ids
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "0X", with: "")
+            .replacingOccurrences(of: "0x", with: "")
+        if !clean.isEmpty { items.append(URLQueryItem(name: "ids", value: clean)) }
+        comps.queryItems = items
+
+        guard let url = comps.url else {
+            errorText = "地址拼不出来（host=\(host)）"
+            return
+        }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 3600
+        cfg.timeoutIntervalForResource = 3600
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let s = URLSession(configuration: cfg, delegate: self, delegateQueue: .main)
+        session = s
+        let t = s.dataTask(with: url)
+        task = t
+        running = true
+        t.resume()
+    }
+
+    func stop() {
+        task?.cancel()
+        session?.invalidateAndCancel()
+        task = nil
+        session = nil
+        running = false
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let h = response as? HTTPURLResponse, h.statusCode != 200 {
+            statusText = "板子拒绝 HTTP \(h.statusCode)"
+            errorText = "板子拒绝：HTTP \(h.statusCode)"
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let chunk = String(data: data, encoding: .utf8) else { return }
+        buffer += chunk
+        while let r = buffer.range(of: "\r\n") {
+            let raw = String(buffer[buffer.startIndex..<r.lowerBound])
+            buffer.removeSubrange(buffer.startIndex..<r.upperBound)
+            ingest(raw)
+        }
+        if buffer.count > 512 { buffer = "" }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        running = false
+        if let e = error, (e as NSError).code != NSURLErrorCancelled {
+            errorText = "流断了：\(e.localizedDescription)"
+            statusText = "已断开"
+        } else {
+            statusText = "已停止"
+        }
+    }
+
+    private func ingest(_ raw: String) {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty else { return }
+        if s.hasPrefix("#") {
+            statusText = s.replacingOccurrences(of: "# ", with: "")
+            return
+        }
+        // (12.345678) can0 229#A1B2C3
+        guard let close = s.firstIndex(of: ")"), let hash = s.firstIndex(of: "#") else { return }
+        let t = s[s.index(after: s.startIndex)..<close]
+        let rest = s[s.index(after: close)..<hash]
+        let fields = rest.split(separator: " ").map(String.init)
+        let canID = fields.count >= 2 ? fields[1] : (fields.last ?? "")
+        var hex = String(s[s.index(after: hash)...])
+        hex = hex.trimmingCharacters(in: .whitespaces)
+        var data = ""
+        var i = hex.startIndex
+        while i < hex.endIndex {
+            let next = hex.index(i, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
+            data += (data.isEmpty ? "" : " ") + String(hex[i..<next])
+            i = next
+        }
+        lines.insert(Line(t: String(t), canID: canID, data: data.isEmpty ? "(空)" : data), at: 0)
+        received += 1
+        if lines.count > 60 { lines.removeLast(lines.count - 60) }
     }
 }
