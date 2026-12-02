@@ -8,6 +8,8 @@ struct DashboardView: View {
     @State private var confirmRestart = false
     @State private var confirmFormat = false
     @State private var confirmBlackboxDelete = false
+    /// 盲区二级（红）时的呼吸，只在有二级警告时闪
+    @State private var blindPulse = false
 
     /// 挡位滚轮总开关（App 本地持久化）：关掉后滚轮置灰，不发任何 0x229 挡杆指令。
     @AppStorage("gearWheelEnabled") private var gearWheelEnabled: Bool = true
@@ -19,6 +21,7 @@ struct DashboardView: View {
         ScrollView {
             VStack(spacing: 14) {
                 header
+                blindSpotCard
                 activateCard
                 gearWheelCard
                 boardStatusCard
@@ -140,6 +143,126 @@ struct DashboardView: View {
         .padding(16)
         .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(AppTheme.border, lineWidth: 1))
+    }
+
+    // MARK: - 盲区提醒（0x399 AutopilotStatus）
+
+    /// 左右盲区等级：固件把 0x399 byte0 高 4 位解出来，-1 = 这块板还没收到过 0x399。
+    /// 0 无车 · 1 一级（黄）· 2 二级（红）· 3 = SNA（按无车处理）。
+    private var blLeft: Int { client.int("bl_l") }
+    private var blRight: Int { client.int("bl_r") }
+    private var blAge: Int { client.int("bl_age_ms") }
+    /// 1.5 s 没更新就当断了——车上的 DAS 帧一直在发，断了说明这块板没在收。
+    private var blFresh: Bool { blAge >= 0 && blAge <= 1500 }
+
+    private func blLevel(_ raw: Int) -> Int {
+        guard blFresh else { return 0 }
+        return (raw == 1 || raw == 2) ? raw : 0
+    }
+
+    private var blindSpotCard: some View {
+        let lvL = blLevel(blLeft)
+        let lvR = blLevel(blRight)
+        let anyWarn = lvL > 0 || lvR > 0
+        return AppCard(icon: "S", tint: anyWarn ? AppTheme.red : AppTheme.blue, title: "盲区提醒",
+                       trailing: AnyView(Pill(text: blFresh ? (anyWarn ? "有车" : "两侧干净") : "未见 0x399",
+                                              tone: blFresh ? (anyWarn ? .warn : .on) : .off))) {
+            HStack(spacing: 16) {
+                blindLane(side: "左", level: lvL)
+                carTopView
+                blindLane(side: "右", level: lvR)
+            }
+            .frame(maxWidth: .infinity)
+
+            HStack(spacing: 8) {
+                Text(blindSummary)
+                    .font(.system(size: 11))
+                    .foregroundColor(anyWarn ? AppTheme.text2 : AppTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if !blFresh {
+                    Text(blAge >= 0 ? "\(blAge / 1000)s 前" : "0x399 未收到")
+                        .font(.system(size: 10))
+                        .foregroundColor(AppTheme.text3)
+                }
+            }
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                blindPulse = true
+            }
+        }
+    }
+
+    /// 一侧的灯条：一级黄、二级红（红还会呼吸闪），没车就是暗灰。
+    private func blindLane(side: String, level: Int) -> some View {
+        let color: Color = level == 2 ? AppTheme.red : (level == 1 ? AppTheme.yellow : AppTheme.border)
+        let lit = level > 0
+        return VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(AppTheme.card2)
+                    .frame(width: 26, height: 96)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(lit ? color : AppTheme.border.opacity(0.5))
+                    .frame(width: 18, height: 86)
+                    .opacity(level == 2 && blindPulse ? 0.55 : 1)
+                    .shadow(color: lit ? color.opacity(level == 2 ? 0.75 : 0.45) : .clear,
+                            radius: level == 2 ? 10 : 6)
+                Image(systemName: level == 2 ? "exclamationmark" : "car.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(lit ? .white : AppTheme.text3)
+            }
+            Text(side)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(lit ? color : AppTheme.text3)
+            Text(blLevelText(level))
+                .font(.system(size: 10))
+                .foregroundColor(AppTheme.text3)
+        }
+    }
+
+    /// 中间俯视车身，只是给左右灯条一个参照，不显示任何车辆数据。
+    private var carTopView: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(AppTheme.card2)
+                .frame(width: 62, height: 108)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(AppTheme.border, lineWidth: 1))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(AppTheme.text3.opacity(0.30))
+                .frame(width: 42, height: 30)
+                .offset(y: -22)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(AppTheme.text3.opacity(0.18))
+                .frame(width: 42, height: 22)
+                .offset(y: 24)
+            Rectangle()
+                .fill(AppTheme.text3.opacity(0.20))
+                .frame(width: 1, height: 96)
+        }
+    }
+
+    private func blLevelText(_ level: Int) -> String {
+        switch level {
+        case 1: return "一级"
+        case 2: return "二级"
+        default: return "无车"
+        }
+    }
+
+    private var blindSummary: String {
+        guard blFresh else {
+            return "这块板还没解析到 0x399（盲区在 13、14 那路，挡位板看不到）"
+        }
+        let l = blLevel(blLeft)
+        let r = blLevel(blRight)
+        if l == 0 && r == 0 { return "两侧无车" }
+        var parts: [String] = []
+        if l > 0 { parts.append("左侧有车（\(blLevelText(l))）") }
+        if r > 0 { parts.append("右侧有车（\(blLevelText(r))）") }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - 挡位滚轮（上滚 D / 下滚 R / 长按 P）

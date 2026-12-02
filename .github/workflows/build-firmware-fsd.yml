@@ -46,6 +46,9 @@ jobs:
       - name: Apply v14.5 patch (no socket work without a client + idle WDT off + rst_raw on page)
         run: python app/firmware-patch/apply-fsd-merge-v145-patch.py firmware
 
+      - name: Apply v14.6 patch (blind-spot levels from 0x399 into status JSON)
+        run: python app/firmware-patch/apply-fsd-blindspot-v146-patch.py firmware
+
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
@@ -54,7 +57,7 @@ jobs:
       - name: Build once to install toolchain and Arduino core
         working-directory: firmware/esp32
         env:
-          FW_VERSION: v14.5-fsd-ns
+          FW_VERSION: v14.6-fsd-bl
         run: pio run -e waveshare-s3-can
 
       - name: Patch Arduino core socket write timeout (100 ms / 1 try)
@@ -65,7 +68,7 @@ jobs:
         env:
           # 全功能构建：不传 -DGEAR_BOARD_ONLY，保持 Tesla-FSD / 192.168.4.1
           # 和上游全部注入能力；换挡补丁不进这条线。
-          FW_VERSION: v14.5-fsd-ns
+          FW_VERSION: v14.6-fsd-bl
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
