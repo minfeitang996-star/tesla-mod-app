@@ -37,6 +37,9 @@ jobs:
       - name: Apply v14.2 patch (no restart on unchanged WiFi + working 0x331 cache + NVS restart ledger)
         run: python app/firmware-patch/apply-fsd-merge-nr-v142-patch.py firmware
 
+      - name: Apply v14.3 patch (non-blocking JSON replies + heap guard + loop watchdog detached)
+        run: python app/firmware-patch/apply-fsd-merge-v143-patch.py firmware
+
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
@@ -47,7 +50,7 @@ jobs:
         env:
           # 全功能构建：不传 -DGEAR_BOARD_ONLY，保持 Tesla-FSD / 192.168.4.1
           # 和上游全部注入能力；换挡补丁不进这条线。
-          FW_VERSION: v14.2-fsd-st
+          FW_VERSION: v14.3-fsd-nb
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
