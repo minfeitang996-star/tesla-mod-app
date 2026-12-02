@@ -15,6 +15,11 @@ struct DashSettingsView: View {
     /// "left" 左滚轮换挡 / "right" 右滚轮换挡（默认右，和固件出厂默认一致）
     @AppStorage("dash_swc_side") private var swcSide: String = "right"
 
+    /// v2.14：AP 免打扰（固件 v13.6）——总开关 / 方式 / 间隔，改完立刻写进板子 NVS
+    @AppStorage("dash_nag_on") private var nagOn: Bool = true
+    @AppStorage("dash_nag_mode") private var nagMode: Int = 0     // 0 无感 / 1 左滚轮 / 2 右滚轮
+    @AppStorage("dash_nag_int") private var nagInt: Int = 3       // 1 / 2 / 3 秒
+
     @Environment(\.dismiss) private var dismiss
 
     @State private var hostField = ""
@@ -70,6 +75,7 @@ struct DashSettingsView: View {
                 VStack(spacing: 14) {
                     themeCard
                     gearCard
+                    nagCard
                     boardCard
                     diagCard
                     otaCard
@@ -121,13 +127,20 @@ struct DashSettingsView: View {
             ssidField = wifi.ssid
             passField = wifi.pass
             syncGearWheel()
+            adoptNagFromBoard()
         }
         .onChange(of: client.reachable) { up in
             // 刚连上（或换了板子地址）就把设置补发一遍，避免板子还是上一次的绑定
-            if up { syncGearWheel() }
+            if up {
+                syncGearWheel()
+                adoptNagFromBoard()   // 免打扰反过来：先读板子，网页上改过的以板子为准
+            }
         }
         .onChange(of: gearEnabled) { _ in syncGearWheel() }
         .onChange(of: swcSide) { _ in syncGearWheel() }
+        .onChange(of: nagOn) { _ in syncNag() }
+        .onChange(of: nagMode) { _ in syncNag() }
+        .onChange(of: nagInt) { _ in syncNag() }
     }
 
     // MARK: - 通用卡片
@@ -358,6 +371,162 @@ struct DashSettingsView: View {
     /// 把「允许换挡 + 哪只滚轮换挡」写进板子（NVS 持久化）
     private func syncGearWheel() {
         client.pushGearSwc(gearEnabled: gearEnabled, side: swcSide)
+    }
+
+    // MARK: - AP 免打扰（v2.14，固件 v13.6）
+
+    private var nagCard: some View {
+        card("AP 免打扰") {
+            Toggle(isOn: $nagOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("开 AP 后不再提醒握方向盘")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("只在 AP 激活时动作，AP 一退立刻停；关掉就是什么都不发")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("免打扰方式")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("三选一")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+
+                HStack(spacing: 8) {
+                    nagModeButton("无感", mode: 0)
+                    nagModeButton("左滚轮", mode: 1)
+                    nagModeButton("右滚轮", mode: 2)
+                }
+
+                Text(nagModeHint)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text("间隔")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("多久补一次")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+
+                HStack(spacing: 8) {
+                    nagIntButton(1)
+                    nagIntButton(2)
+                    nagIntButton(3)
+                }
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(nagDotColor)
+                        .frame(width: 6, height: 6)
+                    Text(nagBoardText)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text2Color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private var nagModeHint: String {
+        switch nagMode {
+        case 0: return "无感：扭矩回显，音量、AP 速度、方向盘都不会动，最不容易察觉。"
+        case 1: return "左滚轮：音量 +1 格，1 秒后 −1 格，净零；路上会看到音量条闪一下。"
+        default: return "右滚轮：AP 速度 +1 码，1 秒后 −1 码，净零；巡航数字会跳一下再回来。"
+        }
+    }
+
+    private func nagModeButton(_ title: String, mode: Int) -> some View {
+        let on = nagMode == mode
+        return Button {
+            guard nagMode != mode else { return }
+            nagMode = mode   // 由 onChange(of: nagMode) 统一下发
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 11))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 11)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func nagIntButton(_ sec: Int) -> some View {
+        let on = nagInt == sec
+        return Button {
+            guard nagInt != sec else { return }
+            nagInt = sec
+        } label: {
+            Text("\(sec) 秒")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 板子实际的免打扰设置（固件 v13.6 起 /api/status 带 nag_on / nag_mode / nag_int / nag_tpl / nag_pulses）
+    private var nagBoardText: String {
+        guard client.reachable else { return "板子没连上 —— 连上后这里会自动重发并显示板子的实际设置" }
+        guard client.status["nag_on"] != nil else {
+            return "板子固件还没有这几个字段（低于 v13.6），先刷 v13.6"
+        }
+        let on = client.bool("nag_on")
+        let mode = client.int("nag_mode")
+        let which = mode == 1 ? "左滚轮" : (mode == 2 ? "右滚轮" : "无感")
+        let base = "板子实际：\(on ? "开" : "关") · \(which) · \(client.int("nag_int")) 秒"
+        if !on { return base }
+        let tpl = client.int("nag_tpl") == 1
+        let tail = mode == 0
+            ? (tpl ? "" : "（滚轮模板没收到也不影响无感）")
+            : (tpl ? " · 0x3C2 模板已就绪" : " · 还没收到过 0x3C2，滚轮方式不会动作")
+        return base + " · 已发 \(max(0, client.int("nag_pulses"))) 次 / 回补 \(max(0, client.int("nag_restores"))) 次" + tail
+    }
+
+    private var nagDotColor: Color {
+        guard client.reachable, client.status["nag_on"] != nil else { return theme.text3Color }
+        guard client.bool("nag_on") else { return theme.text3Color }
+        if client.int("nag_mode") == 0 { return theme.accentColor }
+        return client.int("nag_tpl") == 1 ? theme.accentColor : theme.yellow
+    }
+
+    private func syncNag() {
+        client.pushNag(on: nagOn, mode: nagMode, interval: nagInt)
+    }
+
+    /// v2.14：连上后不先用 App 的默认值盖板子，而是把板子现在的值读回来（网页改过就跟着网页）。
+    private func adoptNagFromBoard() {
+        guard client.status["nag_on"] != nil else { return }   // 老固件没这几个字段，什么都不做
+        let on = client.bool("nag_on")
+        let m = client.int("nag_mode")
+        let i = client.int("nag_int")
+        if nagOn != on { nagOn = on }
+        if nagMode != m, m >= 0, m <= 2 { nagMode = m }
+        if nagInt != i, i >= 1, i <= 3 { nagInt = i }
     }
 
     // MARK: - 板子

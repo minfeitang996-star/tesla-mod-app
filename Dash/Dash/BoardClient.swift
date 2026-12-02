@@ -120,6 +120,15 @@ final class BoardClient: ObservableObject {
         send("swc_right", side == "right")
     }
 
+    /// v2.14：AP 免打扰（固件 v13.6 起）—— 总开关 / 方式 / 间隔，一次写进板子 NVS。
+    /// nag_mode：0 无感（0x370 扭矩） / 1 左滚轮（音量 ±1 格） / 2 右滚轮（AP 速度 ±1 码）
+    /// nag_int：间隔 1 / 2 / 3 秒
+    func pushNag(on: Bool, mode: Int, interval: Int) {
+        send("nag_on", on)
+        send("nag_mode", mode)
+        send("nag_int", interval)
+    }
+
     // MARK: - 状态取值（容错）
 
     func bool(_ key: String) -> Bool {
