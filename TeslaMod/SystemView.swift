@@ -264,8 +264,13 @@ struct SystemSection: View {
                 row("空闲内存", client.int("heap_free") >= 0 ? "\(client.int("heap_free")) B" : "--")
                 row("堆最小", client.int("heap_min") >= 0 ? "\(client.int("heap_min")) B" : "--")
                 row("栈剩余", client.int("stack_free") >= 0 ? "\(client.int("stack_free")) B" : "--")
-                row("重启次数", countText(client.int("restart_count")))
+                row("本次上电重启", countText(client.int("restart_count")))
+                row("累计启动", client.int("boot_seq") > 0 ? "第 \(client.int("boot_seq")) 次" : "--")
+                row("运行时间", uptimeText(client.int("uptime_s")))
+                row("上次运行", uptimeText(client.int("prev_up_s")))
+                row("重启账本", ledgerText)
                 row("上次重启", reasonText, color: reasonColor)
+                row("重启来源", tagText, color: tagText == "--" ? AppTheme.text2 : AppTheme.yellow)
                 row("供电判定", verdictText, color: verdictColor)
                 row("最长循环", loopText)
                 row("OTA 分区", client.int("ota_partition") >= 0 ? "\(client.int("ota_partition"))" : "--")
@@ -346,6 +351,34 @@ struct SystemSection: View {
 
     private var resetCode: Int { client.int("reset_reason") }
     private var verdictCode: Int { client.int("power_verdict") }
+
+    /// 这次上电之前，是谁让板子重启的（固件在重启前写下的标记）
+    private var tagText: String {
+        let t = client.string("rst_tag") ?? ""
+        switch t {
+        case "ota":      return "刷固件（OTA）"
+        case "web-ui":   return "手动点了重启"
+        case "wifi-cfg": return "保存 WiFi 配置"
+        case "factory":  return "恢复出厂"
+        case "":         return "--"
+        default:         return t
+        }
+    }
+
+    /// 持久化累计的重启次数（写 NVS，掉电不丢）
+    private var ledgerText: String {
+        guard client.int("boot_seq") > 0 else { return "--" }
+        let sw = client.int("rst_sw"), wdt = client.int("rst_wdt")
+        let pan = client.int("rst_panic"), br = client.int("rst_brown")
+        return "软 \(sw) · 狗 \(wdt) · panic \(pan) · 欠压 \(br)"
+    }
+
+    private func uptimeText(_ s: Int) -> String {
+        guard s >= 0 else { return "--" }
+        if s < 60 { return "\(s) 秒" }
+        let h = s / 3600, m = (s % 3600) / 60
+        return h > 0 ? "\(h) 小时 \(m) 分" : "\(m) 分 \(s % 60) 秒"
+    }
 
     private var reasonText: String {
         guard resetCode >= 0, resetCode < resetNames.count else { return "--" }

@@ -217,11 +217,12 @@ struct ControlsView: View {
         let rxTotal = client.int("rx_total")
         let rxDrop = client.int("rx_drop")
         let txHeld = client.int("tx_held")
+        let cacheOk = client.bool("tnr_cache")   // 固件 v14.2 起的真实缓存状态
         let rfOk = rxTotal > 0
         return AppCard(icon: "免", tint: AppTheme.accent, title: "免重启（TLSSC No-Reboot）") {
             VStack(spacing: 0) {
                 statRow(label: "补发进度",
-                        desc: "板子上电后，头几次见到 0x331 就各补发一次，最多 3 次。车睡醒、配置被抹掉时，靠这几帧把档位补回去。",
+                        desc: "只有车上那帧和缓存不一致（配置真丢了）才补，每次丢失最多 3 帧；车上本来就是对的时候这个数会回到 0。车睡醒、配置被抹掉时，靠这几帧把档位补回去。",
                         value: has ? "\(shots) / 3" : "--",
                         color: done ? AppTheme.accent : (has ? AppTheme.yellow : AppTheme.text2))
                 statRow(label: "补发成功",
@@ -233,9 +234,9 @@ struct ControlsView: View {
                         value: has ? "\(fail) 次" : "--",
                         color: fail > 0 ? AppTheme.yellow : AppTheme.text2)
                 statRow(label: "缓存（板子记不记得）",
-                        desc: "板子把改好的 0x331 存进 NVS 才算建立缓存。未建立 = 它还没在总线上见过这帧，不是故障。",
-                        value: has ? (ok > 0 ? "已建立" : "未建立") : "--",
-                        color: (has && ok > 0) ? AppTheme.accent : AppTheme.text2)
+                        desc: "板子一见到 0x331 就把目标帧建档（内容变了才写 NVS）。未建立 = 这次上电还没见到 0x331，不是故障；建立了才谈得上「照单补发」。",
+                        value: has ? (cacheOk ? "已建立" : "未建立") : "--",
+                        color: (has && cacheOk) ? AppTheme.accent : AppTheme.text2)
                 statRow(label: "0x331 收到",
                         desc: "板子从上电起到底在总线上见过 0x331 几次、距上一次多少秒。-1 / 还没见到 = 车没 ready 或 13/14 这条线没收到；有这个数，补发才谈得上。",
                         value: seen331 > 0 ? "\(seen331) 次 · \(age331)s 前" : "还没见到",
@@ -252,7 +253,7 @@ struct ControlsView: View {
                         desc: "免重启是跟着 TLSSC 跑的：TLSSC 关着，它一次都不会触发，计数停在 0 属正常。",
                         value: tlsscOn ? "开（生效中）" : "关（不触发）",
                         color: tlsscOn ? AppTheme.accent : AppTheme.text2)
-                Text("数字从板子上电算起，板子自己重启会归零，所以别拿它当历史记录 —— 只用来回答「这一次醒来补上了没有」。显示 -- 说明这块板跑的固件不是 v14.0-fsd-r3 或更新那版。")
+                Text("这里的数字从板子上电算起，板子自己重启会归零 —— 它只回答「这一次醒来补上了没有」。要看「一共重启过几次、为什么」，去设备卡看「累计启动 / 重启账本 / 重启来源」，那几项写进 NVS，掉电也不丢。显示 -- 说明这块板跑的固件不是 v14.0-fsd-r3 或更新那版。")
                     .font(.system(size: 12))
                     .foregroundColor(AppTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
