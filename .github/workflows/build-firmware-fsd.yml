@@ -43,17 +43,29 @@ jobs:
       - name: Apply v14.4 patch (web/WS on core 0 + loop CAN-only + raw reset code)
         run: python app/firmware-patch/apply-fsd-merge-v144-patch.py firmware
 
+      - name: Apply v14.5 patch (no socket work without a client + idle WDT off + rst_raw on page)
+        run: python app/firmware-patch/apply-fsd-merge-v145-patch.py firmware
+
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
           python -m pip install platformio==6.1.17
+
+      - name: Build once to install toolchain and Arduino core
+        working-directory: firmware/esp32
+        env:
+          FW_VERSION: v14.5-fsd-ns
+        run: pio run -e waveshare-s3-can
+
+      - name: Patch Arduino core socket write timeout (100 ms / 1 try)
+        run: python app/firmware-patch/patch-core-wifi-write.py
 
       - name: Build waveshare-s3-can firmware (full FSD + our layer)
         working-directory: firmware/esp32
         env:
           # 全功能构建：不传 -DGEAR_BOARD_ONLY，保持 Tesla-FSD / 192.168.4.1
           # 和上游全部注入能力；换挡补丁不进这条线。
-          FW_VERSION: v14.4-fsd-iso
+          FW_VERSION: v14.5-fsd-ns
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
