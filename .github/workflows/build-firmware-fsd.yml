@@ -1,0 +1,51 @@
+name: Build FSD Board Firmware
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app patch scripts
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Checkout upstream firmware
+        uses: actions/checkout@v4
+        with:
+          repository: hypery11/flipper-tesla-fsd
+          ref: a0aa1ec347a9057d04d8f740923ea4d0b49b2556
+          path: firmware
+
+      - name: Apply ESP32-S3 temperature patch
+        run: python app/firmware-patch/apply-chip-temp-patch.py firmware
+
+      - name: Apply status LED (breathing + led_ui switch) patch
+        run: python app/firmware-patch/apply-led-ui-patch.py firmware
+
+      - name: Apply TLSSC No-Reboot merge patch (v14.0)
+        run: python app/firmware-patch/apply-fsd-merge-nr-patch.py firmware
+
+      - name: Install PlatformIO
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install platformio==6.1.17
+
+      - name: Build waveshare-s3-can firmware (full FSD + our layer)
+        working-directory: firmware/esp32
+        env:
+          # 全功能构建：不传 -DGEAR_BOARD_ONLY，保持 Tesla-FSD / 192.168.4.1
+          # 和上游全部注入能力；换挡补丁不进这条线。
+          FW_VERSION: v14.0-fsd
+        run: pio run -e waveshare-s3-can
+
+      - name: Upload firmware images
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-fsd
+          path: |
+            firmware/esp32/.pio/build/waveshare-s3-can/firmware.bin
+            firmware/esp32/.pio/build/waveshare-s3-can/firmware-merged.bin
+          retention-days: 30
