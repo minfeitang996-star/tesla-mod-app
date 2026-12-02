@@ -212,6 +212,12 @@ struct ControlsView: View {
         let has = shots >= 0
         let done = has && shots >= 3
         let tlsscOn = client.bool("tlssc_restore")
+        let seen331 = client.int("can331_seen")
+        let age331 = client.int("can331_age")
+        let rxTotal = client.int("rx_total")
+        let rxDrop = client.int("rx_drop")
+        let txHeld = client.int("tx_held")
+        let rfOk = rxTotal > 0
         return AppCard(icon: "免", tint: AppTheme.accent, title: "免重启（TLSSC No-Reboot）") {
             VStack(spacing: 0) {
                 statRow(label: "补发进度",
@@ -230,6 +236,18 @@ struct ControlsView: View {
                         desc: "板子把改好的 0x331 存进 NVS 才算建立缓存。未建立 = 它还没在总线上见过这帧，不是故障。",
                         value: has ? (ok > 0 ? "已建立" : "未建立") : "--",
                         color: (has && ok > 0) ? AppTheme.accent : AppTheme.text2)
+                statRow(label: "0x331 收到",
+                        desc: "板子从上电起到底在总线上见过 0x331 几次、距上一次多少秒。-1 / 还没见到 = 车没 ready 或 13/14 这条线没收到；有这个数，补发才谈得上。",
+                        value: seen331 > 0 ? "\(seen331) 次 · \(age331)s 前" : "还没见到",
+                        color: seen331 > 0 ? AppTheme.accent : AppTheme.yellow)
+                statRow(label: "收帧质量",
+                        desc: "收帧总数 / 控制器丢弃数。丢得多说明总线忙、web 抢了 CAN 那个核；把「Web 服务第二核心」打开能明显减。",
+                        value: rfOk ? "\(rxTotal) / 丢 \(rxDrop)" : "--",
+                        color: (rxTotal > 0 && rxDrop == 0) ? AppTheme.accent : AppTheme.text2)
+                statRow(label: "静默期挡掉",
+                        desc: "上电后头 2 秒我们一帧都不往总线发，这里是被挡下的注入帧数。只在上电时涨一下，之后不动就说明已经放行。",
+                        value: txHeld >= 0 ? "\(txHeld) 帧" : "--",
+                        color: AppTheme.text2)
                 statRow(label: "TLSSC 恢复",
                         desc: "免重启是跟着 TLSSC 跑的：TLSSC 关着，它一次都不会触发，计数停在 0 属正常。",
                         value: tlsscOn ? "开（生效中）" : "关（不触发）",
