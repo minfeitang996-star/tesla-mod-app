@@ -88,6 +88,7 @@ struct ControlsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 10)
             }
+            tnrCard
             AppCard(icon: "3", tint: AppTheme.text2, title: "底层 / 实验") {
                 switchList(lowLevel)
             }
@@ -200,6 +201,68 @@ struct ControlsView: View {
                 .foregroundColor(AppTheme.accent)
         }
         .padding(.top, 8)
+    }
+
+    // MARK: - 免重启（TLSSC No-Reboot）
+
+    private var tnrCard: some View {
+        let shots = client.int("tnr_shots")
+        let ok = client.int("tnr_ok")
+        let fail = client.int("tnr_fail")
+        let has = shots >= 0
+        let done = has && shots >= 3
+        let tlsscOn = client.bool("tlssc_restore")
+        return AppCard(icon: "免", tint: AppTheme.accent, title: "免重启（TLSSC No-Reboot）") {
+            VStack(spacing: 0) {
+                statRow(label: "补发进度",
+                        desc: "板子上电后，头几次见到 0x331 就各补发一次，最多 3 次。车睡醒、配置被抹掉时，靠这几帧把档位补回去。",
+                        value: has ? "\(shots) / 3" : "--",
+                        color: done ? AppTheme.accent : (has ? AppTheme.yellow : AppTheme.text2))
+                statRow(label: "补发成功",
+                        desc: "真正挤进总线、发出去的次数。3 次都成功 = 一醒就补回来了。",
+                        value: has ? "\(ok) 次" : "--",
+                        color: ok > 0 ? AppTheme.accent : AppTheme.text2)
+                statRow(label: "发送失败",
+                        desc: "那一下总线太忙，没挤进去。失败一次不致命，后面还有机会；只有一直涨才需要查接线或终端电阻。",
+                        value: has ? "\(fail) 次" : "--",
+                        color: fail > 0 ? AppTheme.yellow : AppTheme.text2)
+                statRow(label: "缓存（板子记不记得）",
+                        desc: "板子把改好的 0x331 存进 NVS 才算建立缓存。未建立 = 它还没在总线上见过这帧，不是故障。",
+                        value: has ? (ok > 0 ? "已建立" : "未建立") : "--",
+                        color: (has && ok > 0) ? AppTheme.accent : AppTheme.text2)
+                statRow(label: "TLSSC 恢复",
+                        desc: "免重启是跟着 TLSSC 跑的：TLSSC 关着，它一次都不会触发，计数停在 0 属正常。",
+                        value: tlsscOn ? "开（生效中）" : "关（不触发）",
+                        color: tlsscOn ? AppTheme.accent : AppTheme.text2)
+                Text("数字从板子上电算起，板子自己重启会归零，所以别拿它当历史记录 —— 只用来回答「这一次醒来补上了没有」。显示 -- 说明这块板跑的固件不是 v14.0-fsd-r3 或更新那版。")
+                    .font(.system(size: 12))
+                    .foregroundColor(AppTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 10)
+            }
+        }
+    }
+
+    /// 只读一行：标题 + 说明 + 右侧数值（不改板子任何设置）。
+    private func statRow(label: String, desc: String, value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label).font(.system(size: 15)).foregroundColor(AppTheme.text)
+                    Text(desc)
+                        .font(.system(size: 12))
+                        .foregroundColor(AppTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Text(value)
+                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .foregroundColor(color)
+                    .fixedSize()
+            }
+            .padding(.vertical, 10)
+            divider
+        }
     }
 
     // MARK: - 赛道模式
