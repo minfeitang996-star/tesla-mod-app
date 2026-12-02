@@ -32,6 +32,10 @@ def edit(path, pairs):
 
 # ── 1. prefs.h：对外声明 ─────────────────────────────────────────────────────
 edit("prefs.h", [(
+    "prefs.h size_t 头",
+    '#pragma once\n#include "fsd_handler.h"',
+    '#pragma once\n#include <stddef.h>   // size_t for the TLSSC payload cache API\n#include "fsd_handler.h"'
+), (
     "prefs.h 声明",
     "bool prefs_namespace_exists(const char *ns);",
     """bool prefs_namespace_exists(const char *ns);
