@@ -41,7 +41,7 @@ jobs:
         env:
           # 全功能构建：不传 -DGEAR_BOARD_ONLY，保持 Tesla-FSD / 192.168.4.1
           # 和上游全部注入能力；换挡补丁不进这条线。
-          FW_VERSION: v14.0-fsd-r2
+          FW_VERSION: v14.0-fsd-r3
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images

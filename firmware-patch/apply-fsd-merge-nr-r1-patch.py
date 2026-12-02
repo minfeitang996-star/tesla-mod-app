@@ -107,7 +107,8 @@ uint32_t g_tnr_shots = 0;""",
         "main.cpp 在途帧可选重算",
         """        tnr_replay_once(bus, tx && fresh, restore_on);
         if (modified && tx && fresh) send_on_bus(bus, f);""",
-        """        if (modified && tx && fresh) {
+        """        tnr_replay_once(bus, tx && fresh, restore_on);
+        if (modified && tx && fresh) {
 #ifdef TNR_CKSUM
             f.data[7] = tesla_additive_checksum(CAN_ID_DAS_AP_CONFIG, f.data, 7);
 #endif
@@ -134,3 +135,8 @@ edit("web_dashboard.cpp", [
 ])
 
 print("done: TLSSC No-Reboot r1 (multi-shot + status fields)")
+# 收尾自检：0x331 分支必须仍然调用回放（历史坑：替换块把调用行吃掉，整段功能被优化掉）
+_m = io.open(fw / "main.cpp", encoding="utf-8").read()
+assert _m.count("tnr_replay_once(bus, tx && fresh, restore_on);") == 1, "replay call missing"
+assert _m.count("TLSSC-NR replay ") == 1, "replay log missing"
+print("self-check                          OK")
