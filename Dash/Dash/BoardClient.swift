@@ -150,6 +150,9 @@ final class BoardClient: ObservableObject {
     /// v2.12：记下这次选的包，刷完回读板子版本好对照，不再靠人记。
     @Published var otaFileName = ""
     @Published var otaFileSize = 0
+    /// v2.13：板子上一次 OTA 的真实回话（HTTP 状态 + 原文），刷不进去就看这一行
+    @Published var otaHttpStatus = 0
+    @Published var otaBoardReply = ""
 
     /// v2.12：板子自己报的固件版本（固件 v13.x 起 /api/status 带 fw_version / fw_build）
     var boardFwVersion: String? { string("fw_version") }
@@ -165,6 +168,14 @@ final class BoardClient: ObservableObject {
 
     func uploadFirmware(_ fileURL: URL) {
         guard !otaBusy else { return }
+        // v2.13：板子没连上就别假装在传 —— 之前进度条走满，其实一个字节都没到板子
+        guard reachable else {
+            otaFailed = true
+            otaHttpStatus = 0
+            otaBoardReply = ""
+            otaText = "板子没连上（\(host) 打不通）：先连 Tesla-Gear 热点，连上再刷"
+            return
+        }
         let name = fileURL.lastPathComponent
         guard name.lowercased().hasSuffix(".bin") else {
             otaFailed = true; otaText = "只能选 .bin 固件文件"; return
@@ -238,13 +249,50 @@ final class BoardClient: ObservableObject {
         }
         let txt = (data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if http.statusCode == 200 {
+        // v2.13：只有「HTTP 200 且正文正好 OK」才算板子收下了。板子的规矩写在
+        // web_dashboard.cpp 里：成功 send(200,"text/plain","OK")，失败 send(500,"FAIL: …")。
+        otaHttpStatus = http.statusCode
+        otaBoardReply = txt.isEmpty ? "(没回内容)" : txt
+        if http.statusCode == 200 && txt.uppercased() == "OK" {
             otaFailed = false
-            otaText = "上传完成：板子正在重启，等 20 秒再连（回来先看版本号）"
+            otaText = "板子已确认写入（HTTP 200 · OK）：正在重启，等 20 秒再连，回来对照版本号"
+        } else if http.statusCode == 200 {
+            otaFailed = true
+            otaText = "板子回了 200 但不是 OK：这次不算刷成功（\(replyShort(txt))）"
+        } else if http.statusCode == 401 {
+            otaFailed = true
+            otaText = "板子要密码（HTTP 401）：App 里用的 admin / 12345678 跟板子热点密码对不上"
         } else {
             otaFailed = true
-            otaText = "失败 \(http.statusCode)：\(txt.isEmpty ? "无返回内容" : txt)"
+            otaText = "板子拒绝（HTTP \(http.statusCode)）：\(explainReply(txt))"
         }
         refresh()
+    }
+
+    private func replyShort(_ s: String) -> String {
+        s.count > 90 ? String(s.prefix(90)) + "…" : s
+    }
+
+    /// 把板子那串英文报错翻成人话；翻不出来就把原文摆出来，不再吞掉
+    private func explainReply(_ raw: String) -> String {
+        let s = raw.isEmpty ? "(没回内容)" : raw
+        let low = s.lowercased()
+        let head: String
+        if low.contains("invalid esp32 image magic") {
+            head = "这个 bin 直接刷不了（多半选成了带 bootloader 的全量包，要选 ~1.1MB 的 OTA 包）"
+        } else if low.contains("no ota partition") {
+            head = "板子没有 OTA 分区，只能数据线刷全量包"
+        } else if low.contains("exceeds ota partition") {
+            head = "包比板子的 OTA 分区还大"
+        } else if low.contains("update.begin") {
+            head = "板子写 flash 失败"
+        } else if low.contains("must be .bin") {
+            head = "板子只收 .bin 文件"
+        } else if low.contains("authentication") {
+            head = "板子要密码：admin / 热点密码"
+        } else {
+            head = ""
+        }
+        return head.isEmpty ? replyShort(s) : "\(head)。板子原话：\(replyShort(s))"
     }
 }

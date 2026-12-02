@@ -102,13 +102,15 @@ struct DashView: View {
     }
 
     private func portraitBody(w: CGFloat, h: CGFloat) -> some View {
-        let speedD = min(w - 44, h * 0.30)
-        return VStack(spacing: 10) {
-            Spacer(minLength: 0)
-            speedRing(diameter: speedD)
-            energyRing(diameter: speedD * 0.78)
-            DashStatusCard(theme: theme, client: client)
-            Spacer(minLength: 0)
+        // v2.13：大圆盘换成横向速度条，功率圆盘缩小居中，电池/胎压分两行 —— 上下比重拉平
+        let ringD = min(w - 44, h * 0.29)
+        return VStack(spacing: 12) {
+            Spacer(minLength: 2)
+            speedBar()
+                .padding(.horizontal, 4)
+            energyRing(diameter: ringD)
+            DashStatusCard(theme: theme, client: client, twoRows: true)
+            Spacer(minLength: 2)
             HStack(spacing: 10) {
                 if swapLR {
                     reverseButton
@@ -256,6 +258,13 @@ struct DashView: View {
                        kw: powerKW,
                        current: packCurrent,
                        diameter: diameter)
+    }
+
+    private func speedBar() -> some View {
+        DashSpeedBar(theme: theme,
+                     speed: speedValue,
+                     text: speedText,
+                     tint: speedTint)
     }
 
     private var driveButton: some View {
@@ -475,6 +484,83 @@ struct DashSpeedRing: View {
                 .font(.system(size: max(10, diameter * 0.065), weight: .semibold))
                 .foregroundColor(theme.text3Color)
                 .tracking(1)
+        }
+    }
+}
+
+// MARK: - 速度条（v2.13，替掉 200km/h 大圆盘）
+
+/// 竖屏用横向速度条：上面一个超大数字，下面一条 0–200 的横尺。
+/// 比大圆盘省一半高度，占满程多少一眼可见，也不再和功率圆盘上下对冲。
+struct DashSpeedBar: View {
+    let theme: DashTheme
+    let speed: Double?
+    let text: String
+    let tint: Color
+
+    private let maxSpeed: Double = 200.0
+    private var fraction: CGFloat {
+        let f = (speed ?? 0) / maxSpeed
+        return CGFloat(min(max(f, 0), 1))
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(text)
+                    .font(.system(size: 68, weight: .black, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text("km/h")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.text3Color)
+                    .tracking(1)
+            }
+            bar
+            ticks
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var bar: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(theme.borderColor.opacity(0.55))
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(LinearGradient(colors: [theme.accentColor, theme.blueColor, theme.red],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(6, w * fraction))
+                    .animation(.easeOut(duration: 0.2), value: fraction)
+            }
+            .frame(height: 16)
+            .frame(maxHeight: .infinity, alignment: .center)
+        }
+        .frame(height: 22)
+    }
+
+    private var ticks: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 0) {
+                ForEach(0..<21, id: \.self) { i in
+                    Rectangle()
+                        .fill(theme.text3Color.opacity(i % 5 == 0 ? 0.7 : 0.28))
+                        .frame(width: i % 5 == 0 ? 1.5 : 1, height: i % 5 == 0 ? 9 : 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            HStack(spacing: 0) {
+                Text("0")
+                Spacer(minLength: 0)
+                Text("100")
+                Spacer(minLength: 0)
+                Text("200")
+            }
+            .font(.system(size: 9, design: .monospaced))
+            .foregroundColor(theme.text3Color)
         }
     }
 }
@@ -712,10 +798,43 @@ struct DashParkButton: View {
 struct DashStatusCard: View {
     let theme: DashTheme
     @ObservedObject var client: BoardClient
+    /// v2.13：竖屏两行（电池+CAN 一行、四轮胎压一行）
+    var twoRows: Bool = false
 
     @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
 
     var body: some View {
+        Group {
+            if twoRows { twoRowBody } else { oneRowBody }
+        }
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(theme.borderColor, lineWidth: 1)
+        )
+    }
+
+    /// v2.13：竖屏两行 —— 一行电池 + CAN 计数，一行四轮胎压，字能放大不再挤
+    private var twoRowBody: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                batteryPart
+                    .frame(maxWidth: .infinity)
+                vLine
+                busPart
+                    .frame(maxWidth: .infinity)
+            }
+            .frame(height: 52)
+            Rectangle()
+                .fill(theme.borderColor)
+                .frame(height: 1)
+            tpmsPart
+                .padding(.vertical, 2)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var oneRowBody: some View {
         HStack(spacing: 0) {
             batteryPart
                 .frame(maxWidth: .infinity)
@@ -727,11 +846,6 @@ struct DashStatusCard: View {
                 .frame(maxWidth: .infinity)
         }
         .frame(height: 52)
-        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(theme.borderColor, lineWidth: 1)
-        )
     }
 
     private var vLine: some View {

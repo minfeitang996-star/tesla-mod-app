@@ -24,6 +24,9 @@ struct DashSettingsView: View {
     @State private var confirmStop = false
     @State private var showDiag = false
     @State private var hostMsg: String?
+    /// v2.13：降级 / 同版本重刷前先确认一次
+    @State private var pendingOTA: URL?
+    @State private var confirmOTA = false
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private var active: Bool { client.int("op_mode") == 1 }
@@ -91,7 +94,19 @@ struct DashSettingsView: View {
             DashDataPanel(theme: theme, client: client) { showDiag = false }
         }
                 .sheet(isPresented: $showPicker) {
-            FirmwarePicker { url in client.uploadFirmware(url) }
+            FirmwarePicker { url in
+                // v2.13：选的包不比板子现在的版本新（降级或者同版重刷）就先问一声
+                let t = DashSettingsView.versionIn(url.lastPathComponent)
+                let b = client.boardFwVersion
+                if client.reachable, let t = t, let b = b,
+                   DashSettingsView.versionCmp(t, b) <= 0 {
+                    pendingOTA = url
+                    // 等文件选择器收干净再弹，不然两个弹层会抢
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { confirmOTA = true }
+                } else {
+                    client.uploadFirmware(url)
+                }
+            }
         }
         .alert("停用板子？", isPresented: $confirmStop) {
             Button("取消", role: .cancel) { }
@@ -330,7 +345,9 @@ struct DashSettingsView: View {
             return "板子固件还没有这个字段（还是 v13.0 及更早），刷 v13.1 后这里会显示帧数"
         }
         let mode = client.int("gear_mode") == 1 ? "跟随车帧" : (client.int("gear_mode") == 2 ? "接管" : "待机")
-        return "上次这一格：发了 \(seq) 帧 · \(mode)（v13.4 正常应是 4 帧：半挡 1 + 全挡 3，回中由车自己的帧接上）"
+        let fix = client.int("gear_fix")
+        let fixText = fix < 0 ? "固件还没上报修正次数" : "本 boot 修正 \(fix) 次"
+        return "上次这一格：发了 \(seq) 帧 · \(mode)；\(fixText)（v13.5 正常 4 帧：半挡 1 + 全挡 3）"
     }
 
     private var gearBurstDotColor: Color {
@@ -435,7 +452,9 @@ struct DashSettingsView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 13, weight: .semibold))
-                    Text(client.otaBusy ? "上传中…" : "选择 .bin 固件并上传")
+                    Text(client.otaBusy ? "上传中…"
+                                        : (client.reachable ? "选择 .bin 固件并上传"
+                                                           : "板子没连上 · 先连 Tesla-Gear"))
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity)
@@ -444,7 +463,18 @@ struct DashSettingsView: View {
                             in: RoundedRectangle(cornerRadius: 11))
                 .foregroundColor(client.otaBusy ? theme.text3Color : theme.accentColor)
             }
-            .disabled(client.otaBusy)
+            .disabled(client.otaBusy || !client.reachable)   // v2.13：没连上不许点，别假传
+            // v2.13：降级/同版重刷在这里确认。挂在按钮上而不是最外层，
+            // 免得和上面「停用板子？」的 alert 抢同一个弹窗位。
+            .alert("确认刷这个？", isPresented: $confirmOTA) {
+                Button("取消", role: .cancel) { pendingOTA = nil }
+                Button("就刷这个") {
+                    if let u = pendingOTA { client.uploadFirmware(u) }
+                    pendingOTA = nil
+                }
+            } message: {
+                Text("板子现在是 \(client.boardFwText)，这个包不比它新。刷成旧版或者同版重刷都行，只是先提醒一下。")
+            }
 
             // v2.12：版本全透明 —— 板子现在是什么、这次刷的是哪个、刷完对不对得上
             VStack(spacing: 7) {
@@ -484,6 +514,20 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            // v2.13：板子到底回了什么，原样摆出来（HTTP 状态 + 正文）
+            if client.otaHttpStatus != 0 {
+                HStack(alignment: .top, spacing: 6) {
+                    Text("板子回话")
+                        .foregroundColor(theme.text3Color)
+                    Spacer(minLength: 6)
+                    Text("HTTP \(client.otaHttpStatus) · \(client.otaBoardReply)")
+                        .foregroundColor(client.otaFailed ? theme.red : theme.accentColor)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 11, design: .monospaced))
+            }
+
             Text("选文件时去「文件」App 里点你想刷的 OTA 包（约 1.1MB）。v2.9 起不再按文件类型过滤，.bin 也能点；iCloud 没下载的会先自动下载。传完板子自己重启，等 20 秒再连，上面「回读结果」会自动核对版本对不对得上。刷砖用全量镜像 + Flash 0x0，那条只能上电脑。")
 
             Button {
@@ -501,9 +545,6 @@ struct DashSettingsView: View {
                 .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
                 .foregroundColor(theme.text2Color)
             }
-                .font(.system(size: 11))
-                .foregroundColor(theme.text3Color)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -533,6 +574,32 @@ struct DashSettingsView: View {
                 .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 10))
             }
         }
+    }
+
+    /// 从文件名里抠出 vX.Y(.Z)
+    static func versionIn(_ name: String) -> String? {
+        let re = try? NSRegularExpression(pattern: "v(\\d+\\.\\d+(?:\\.\\d+)?)",
+                                         options: [.caseInsensitive])
+        guard let m = re?.firstMatch(in: name, options: [], range: NSRange(name.startIndex..., in: name)),
+              let r = Range(m.range(at: 1), in: name) else { return nil }
+        return "v" + String(name[r])
+    }
+
+    /// 比版本号：a 比 b 新返回正数，同版返回 0
+    static func versionCmp(_ a: String, _ b: String) -> Int {
+        func parts(_ s: String) -> [Int] {
+            s.lowercased()
+             .replacingOccurrences(of: "v", with: "")
+             .split(separator: ".")
+             .map { Int($0) ?? 0 }
+        }
+        var x = parts(a), y = parts(b)
+        while x.count < 3 { x.append(0) }
+        while y.count < 3 { y.append(0) }
+        for i in 0..<3 {
+            if x[i] != y[i] { return x[i] > y[i] ? 1 : -1 }
+        }
+        return 0
     }
 
     private var aboutCard: some View {
