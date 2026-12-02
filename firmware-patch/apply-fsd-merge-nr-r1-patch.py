@@ -82,12 +82,25 @@ uint32_t g_tnr_shots = 0;""",
     g_tnr_shots++;
     if (sent) g_tnr_replay_ok++; else g_tnr_replay_fail++;""",
     ),
-    # 5) 串口行加第几次
+    # 5) 串口行：改成 String 拼接（printf 的格式串在 r1 首版包内被优化掉过，改用拼接可查）
     (
-        "main.cpp 串口措辞",
-        r'''    Serial.printf("[TLSSC-NR] replay on boot/wake: %s (ok=%lu fail=%lu)\n",''',
-        r'''    Serial.printf("[TLSSC-NR] replay %u/%u on boot/wake: %s (ok=%lu fail=%lu)\n",
-                  (unsigned)g_tnr_shots, (unsigned)TNR_REPLAY_SHOTS,''',
+        "main.cpp 串口行改拼接",
+        r'''    Serial.printf("[TLSSC-NR] replay on boot/wake: %s (ok=%lu fail=%lu)\n",
+                  sent ? "sent" : "FAILED",
+                  (unsigned long)g_tnr_replay_ok, (unsigned long)g_tnr_replay_fail);''',
+        r'''    Serial.println(String("TLSSC-NR replay ") + String((unsigned)g_tnr_shots) + "/" +
+                   String((unsigned)TNR_REPLAY_SHOTS) + (sent ? " sent" : " FAILED") +
+                   " ok=" + String((unsigned long)g_tnr_replay_ok) +
+                   " fail=" + String((unsigned long)g_tnr_replay_fail));''',
+    ),
+    # 5b) 启动打一行"r1 在位"，包内可核对
+    (
+        "main.cpp r1 在位标记",
+        '''static void tnr_cache_boot_load() {
+    g_tnr_have = prefs_tnr_load(g_tnr_cache, CAN_FRAME_MAX_DATA_LEN);''',
+        '''static void tnr_cache_boot_load() {
+    Serial.println("TLSSC-NR r1 in place (multi-shot)");
+    g_tnr_have = prefs_tnr_load(g_tnr_cache, CAN_FRAME_MAX_DATA_LEN);''',
     ),
     # 6) 在途改写那帧也走同一套（可选重算）
     (
