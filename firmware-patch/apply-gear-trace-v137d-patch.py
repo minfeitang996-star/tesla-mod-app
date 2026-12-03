@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""v13.7d — 走 UART0 的串口变化记录（只读）
+"""v13.7e — 走 UART0 的串口变化记录（只读）
 
 v13.7c 用 Serial.printf，但这块板子 Serial 编成了 USB-CDC（ARDUINO_USB_CDC_ON_BOOT=1），
 CH340 那条线是 UART0，所以日志全丢。这版改成 ets_printf（ROM 控制台，直接写 UART0），
@@ -12,7 +12,7 @@ import io
 import os
 import sys
 
-MARK = "[v13.7d]"
+MARK = "[v13.7e]"
 
 MODULE = r'''
 // ═══════════════════════════════════════════════════════════════════════════
@@ -98,7 +98,7 @@ RX_OLD = '''static NOINLINE void process_frame(CanBusId bus, const CanFrame &fra
 '''
 
 RX_NEW = '''static NOINLINE void process_frame(CanBusId bus, const CanFrame &frame) {
-    ''' + MARK + ''' 串口记录（只读，写 UART0）
+    // ''' + MARK + ''' 串口记录（只读，写 UART0）
     tr_note(frame.id, frame.data, frame.dlc);
 '''
 
@@ -113,7 +113,7 @@ BOOT_OLD = '''    Serial.println("[GEAR-BOARD] AP \\"Tesla-Gear\\" 192.168.5.1 |
 '''
 
 BOOT_NEW = '''    Serial.println("[GEAR-BOARD] AP \\"Tesla-Gear\\" 192.168.5.1 | TX = 0x229 only");
-    ets_printf("\\n[TR] ==== v13.7d UART trace ready (CH340 115200) ====\\n");
+    ets_printf("\\n[TR] ==== v13.7e UART trace ready (CH340 115200) ====\\n");
 '''
 
 
@@ -144,7 +144,7 @@ def main(root):
     m = one(m, LOOP_OLD, LOOP_NEW, "loop")
     m = one(m, BOOT_OLD, BOOT_NEW, "boot")
     write(mp, m)
-    print("v13.7d OK")
+    print("v13.7e OK")
     return 0
 
 
