@@ -68,14 +68,36 @@ void fog_test(uint8_t which) {
     }
 }
 
-// 上电自动发一次：不用 WiFi、不用网页，插上电 20 秒后自己发，发完就不再发
-static bool g_fog_auto_done = false;
+// ── 自动扫帧：插上电 15 秒后开始，每 6 秒换一组候选，共 5 组 ────────────
+// 全部是 0x3F5（灯光帧），只改雾灯那几位，其余位照车上抓到的原样。
+// 组别会打到串口；你只要看"第几组"时前雾灯亮。
+struct FogCand { uint32_t id; uint8_t dlc; uint8_t d[8]; const char *note; };
+
+static const FogCand FOG_CAND[] = {
+    {0x3F5u, 8, {0x00,0x00,0x1E,0x38,0x84,0x0C,0x00,0x00}, "C1: 原样回放(雾灯位=OFF)"},
+    {0x3F5u, 8, {0x00,0x00,0x1E,0x38,0x84,0x0A,0x00,0x00}, "C2: 左右雾灯都=ON"},
+    {0x3F5u, 8, {0x00,0x00,0x1E,0x38,0xC4,0x0A,0x00,0x00}, "C3: byte3=C4 左右都=ON"},
+    {0x3F5u, 8, {0x00,0x00,0x1E,0x38,0x80,0x0A,0x00,0x00}, "C4: byte3=80 左右都=ON"},
+    {0x3F5u, 8, {0x00,0x00,0x1E,0x38,0x84,0x0E,0x00,0x00}, "C5: 左雾灯=ON 右=SNA"},
+};
+
+static bool     g_fog_started = false;
+static uint8_t  g_fog_i = 0;
+static uint32_t g_fog_next = 0;
+
 void fog_auto_tick(uint32_t now) {
-    if (g_fog_auto_done) return;
-    if ((int32_t)(now - 20000u) < 0) return;
-    g_fog_auto_done = true;
-    fog_test(3);
-    Serial.println("[FOG] auto sent at boot 20s");
+    if (g_fog_i >= (uint8_t)(sizeof(FOG_CAND) / sizeof(FOG_CAND[0]))) return;
+    if (!g_fog_started) {
+        if ((int32_t)(now - 15000u) < 0) return;
+        g_fog_started = true;
+        g_fog_next = now;
+    }
+    if ((int32_t)(now - g_fog_next) < 0) return;
+    const FogCand &c = FOG_CAND[g_fog_i];
+    fog_send_raw(c.id, c.d, c.dlc, 3);
+    Serial.println(c.note);
+    g_fog_i++;
+    g_fog_next = now + 6000u;
 }
 '''
 
@@ -122,7 +144,7 @@ LOOP_ANCHOR_OLD = '''    cap_auto_tick(now);'''
 
 LOOP_ANCHOR_NEW = '''    cap_auto_tick(now);
 
-    fog_auto_tick(now);                        // ''' + MARK + ''' 上电 20 秒自动发一次雾灯测试帧（不用 WiFi）
+    fog_auto_tick(now);                        // ''' + MARK + ''' 上电 15 秒起每 6 秒扫一组雾灯候选帧
 '''
 
 
