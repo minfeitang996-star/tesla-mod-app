@@ -67,6 +67,16 @@ void fog_test(uint8_t which) {
         Serial.println("[FOG] sent 421 x3");
     }
 }
+
+// 上电自动发一次：不用 WiFi、不用网页，插上电 20 秒后自己发，发完就不再发
+static bool g_fog_auto_done = false;
+void fog_auto_tick(uint32_t now) {
+    if (g_fog_auto_done) return;
+    if ((int32_t)(now - 20000u) < 0) return;
+    g_fog_auto_done = true;
+    fog_test(3);
+    Serial.println("[FOG] auto sent at boot 20s");
+}
 '''
 
 HTML_OLD = '''  <div class="row">
@@ -108,6 +118,14 @@ CMD_NEW = '''    } else if (cmd.is("fogtest")) {
 '''
 
 
+LOOP_ANCHOR_OLD = '''    cap_auto_tick(now);'''
+
+LOOP_ANCHOR_NEW = '''    cap_auto_tick(now);
+
+    fog_auto_tick(now);                        // ''' + MARK + ''' 上电 20 秒自动发一次雾灯测试帧（不用 WiFi）
+'''
+
+
 def read(path):
     with io.open(path, encoding="utf-8") as f:
         return f.read()
@@ -140,6 +158,7 @@ def main(root):
             "static NOINLINE void process_frame(CanBusId bus, const CanFrame &frame) {\n",
             MODULE + "\nstatic NOINLINE void process_frame(CanBusId bus, const CanFrame &frame) {\n",
             "main.cpp/module")
+    m = one(m, LOOP_ANCHOR_OLD, LOOP_ANCHOR_NEW, "main.cpp/auto")
 
     w = one(w, HTML_OLD, HTML_NEW, "web/html")
     w = one(w, STATUS_OLD, STATUS_NEW, "web/status")
