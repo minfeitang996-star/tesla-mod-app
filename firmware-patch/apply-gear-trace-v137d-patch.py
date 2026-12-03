@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""v13.7e — 走 UART0 的串口变化记录（只读）
+"""v13.7f — 走 UART0 的串口变化记录（只读）
 
 v13.7c 用 Serial.printf，但这块板子 Serial 编成了 USB-CDC（ARDUINO_USB_CDC_ON_BOOT=1），
 CH340 那条线是 UART0，所以日志全丢。这版改成 ets_printf（ROM 控制台，直接写 UART0），
@@ -12,7 +12,7 @@ import io
 import os
 import sys
 
-MARK = "[v13.7e]"
+MARK = "[v13.7f]"
 
 MODULE = r'''
 // ═══════════════════════════════════════════════════════════════════════════
@@ -37,27 +37,28 @@ static uint32_t g_tr_tick_ms = 0;
 static uint32_t g_tr_sec = 0;
 
 static void tr_hex(char *dst, const uint8_t *d, uint8_t n) {
+    static const char HEXD[] = "0123456789ABCDEF";
     for (uint8_t b = 0; b < n; b++) {
         uint8_t v = d[b];
-        dst[b * 2]     = (char)('0' + (v >> 4));
-        dst[b * 2 + 1] = (char)('0' + (v & 0x0F));
+        dst[b * 2]     = HEXD[v >> 4];
+        dst[b * 2 + 1] = HEXD[v & 0x0F];
     }
     dst[n * 2] = 0;
 }
 
 static void tr_line(uint32_t ms, uint32_t id, const uint8_t *old, uint8_t on,
                     const uint8_t *nw, uint8_t nn) {
-    char a[CAN_FRAME_MAX_DATA_LEN * 2 + 1];
-    char b[CAN_FRAME_MAX_DATA_LEN * 2 + 1];
-    char idbuf[8];
-    static const char HEXD[] = "0123456789ABCDEF";
-    tr_hex(a, old, on);
-    tr_hex(b, nw, nn);
-    const char *p = idbuf;
-    idbuf[0] = '0'; idbuf[1] = 'x';
-    uint32_t v = id;
-    for (int i = 7; i >= 2; i--) { idbuf[i] = HEXD[v & 0x0F]; v >>= 4; }
-    ets_printf("[TR] %u.%03u %s old=%s new=%s\n", (unsigned)(ms / 1000), (unsigned)(ms % 1000), p, a, b);
+    char line[96];
+    char hx[20];
+    id &= 0x1FFFFFFFu;
+    int p = snprintf(line, sizeof(line), "[TR] %u.%03u %08X",
+                     (unsigned)(ms / 1000), (unsigned)(ms % 1000), (unsigned)id);
+    tr_hex(hx, old, on);
+    p += snprintf(line + p, sizeof(line) - p, " old=%s", hx);
+    tr_hex(hx, nw, nn);
+    p += snprintf(line + p, sizeof(line) - p, " new=%s", hx);
+    (void)p;
+    ets_printf("%s\n", line);
 }
 
 void tr_note(uint32_t id, const uint8_t *data, uint8_t dlc) {
@@ -89,8 +90,10 @@ void tr_tick(uint32_t now) {
     if (now - g_tr_tick_ms < 1000) return;
     g_tr_tick_ms = now;
     g_tr_sec++;
-    ets_printf("[TR] t=%u rx=%u ids=%u\n", (unsigned)g_tr_sec, (unsigned)g_tr_frames,
-               (unsigned)g_tr_used);
+    char l[48];
+    snprintf(l, sizeof(l), "[TR] t=%u rx=%u ids=%u", (unsigned)g_tr_sec,
+             (unsigned)g_tr_frames, (unsigned)g_tr_used);
+    ets_printf("%s\n", l);
 }
 '''
 
@@ -113,7 +116,7 @@ BOOT_OLD = '''    Serial.println("[GEAR-BOARD] AP \\"Tesla-Gear\\" 192.168.5.1 |
 '''
 
 BOOT_NEW = '''    Serial.println("[GEAR-BOARD] AP \\"Tesla-Gear\\" 192.168.5.1 | TX = 0x229 only");
-    ets_printf("\\n[TR] ==== v13.7e UART trace ready (CH340 115200) ====\\n");
+    ets_printf("\\n[TR] ==== v13.7f UART trace ready (CH340 115200) ====\\n");
 '''
 
 
@@ -144,7 +147,7 @@ def main(root):
     m = one(m, LOOP_OLD, LOOP_NEW, "loop")
     m = one(m, BOOT_OLD, BOOT_NEW, "boot")
     write(mp, m)
-    print("v13.7e OK")
+    print("v13.7f OK")
     return 0
 
 
