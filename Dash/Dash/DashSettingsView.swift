@@ -20,6 +20,9 @@ struct DashSettingsView: View {
     @AppStorage("dash_nag_mode") private var nagMode: Int = 0     // 0 无感 / 1 左滚轮 / 2 右滚轮
     @AppStorage("dash_nag_int") private var nagInt: Int = 3       // 1 / 2 / 3 秒
 
+    /// v2.15：座椅腰托按摩 / 远光快闪（固件 v13.12 起），板子状态为准，不持久化
+    @State private var massageOn = false
+
     @Environment(\.dismiss) private var dismiss
 
     @State private var hostField = ""
@@ -76,6 +79,7 @@ struct DashSettingsView: View {
                     themeCard
                     gearCard
                     nagCard
+                    mmCard
                     boardCard
                     diagCard
                     otaCard
@@ -128,12 +132,14 @@ struct DashSettingsView: View {
             passField = wifi.pass
             syncGearWheel()
             adoptNagFromBoard()
+            adoptMmFromBoard()
         }
         .onChange(of: client.reachable) { up in
             // 刚连上（或换了板子地址）就把设置补发一遍，避免板子还是上一次的绑定
             if up {
                 syncGearWheel()
                 adoptNagFromBoard()   // 免打扰反过来：先读板子，网页上改过的以板子为准
+                adoptMmFromBoard()
             }
         }
         .onChange(of: gearEnabled) { _ in syncGearWheel() }
@@ -141,6 +147,7 @@ struct DashSettingsView: View {
         .onChange(of: nagOn) { _ in syncNag() }
         .onChange(of: nagMode) { _ in syncNag() }
         .onChange(of: nagInt) { _ in syncNag() }
+        .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
     }
 
     // MARK: - 通用卡片
@@ -527,6 +534,62 @@ struct DashSettingsView: View {
         if nagOn != on { nagOn = on }
         if nagMode != m, m >= 0, m <= 2 { nagMode = m }
         if nagInt != i, i >= 1, i <= 3 { nagInt = i }
+    }
+
+    // MARK: - 灯光 / 座椅（v2.15，固件 v13.12）
+
+    private var mmCard: some View {
+        card("灯光 / 座椅（测试）") {
+            Toggle(isOn: $massageOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("座椅腰托按摩")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("开 = 双击腰托上键启动；关 = 再双击停止；20 分钟自动停")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            Text("远光快闪")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(theme.textColor)
+
+            HStack(spacing: 8) {
+                flashButton(3000, "3 秒")
+                flashButton(5000, "5 秒")
+                flashButton(10000, "10 秒")
+            }
+
+            Text("探测性：帧里的 CRC 是照抄原车模板，车身若校验不通过会没反应；先短时长试。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func flashButton(_ ms: Int, _ title: String) -> some View {
+        Button {
+            client.send("flash", ms)
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(theme.blueColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 11))
+                .foregroundColor(theme.blueColor)
+                .overlay(RoundedRectangle(cornerRadius: 11).stroke(theme.blueColor, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 板子有 massage_on 字段就回读，没有就保持默认关
+    private func adoptMmFromBoard() {
+        guard client.status["massage_on"] != nil else { return }
+        massageOn = client.bool("massage_on")
     }
 
     // MARK: - 板子
