@@ -55,6 +55,9 @@ jobs:
       - name: Apply key capture v137 (read-only frame capture for fog / high-beam / seat)
         run: python app/firmware-patch/apply-gear-capture-v137-patch.py firmware
 
+      - name: Apply serial trace v137c (read-only, prints every changed frame)
+        run: python app/firmware-patch/apply-gear-trace-v137c-patch.py firmware
+
       - name: Install PlatformIO
         run: |
           python -m pip install --upgrade pip
@@ -66,7 +69,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py 优先吃这个环境变量，否则回落 git describe，
           # 板子会报成 dev-a0aa1ec-dirty，App 里的版本对照就没法用。
-          FW_VERSION: v13.7b
+          FW_VERSION: v13.7c
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
