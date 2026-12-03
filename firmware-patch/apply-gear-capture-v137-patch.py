@@ -45,6 +45,7 @@ static CapSlot  g_cap[CAP_MAX];
 static uint16_t g_cap_used   = 0;
 static bool     g_cap_on     = false;
 static bool     g_cap_result = false;
+static bool     g_cap_auto   = false;
 static uint32_t g_cap_until  = 0;
 static uint32_t g_cap_start  = 0;
 
@@ -105,8 +106,7 @@ int cap_left_ms(void) {
 uint16_t cap_count(void) { return g_cap_used; }
 
 // "3F5|n|first|last"，App / 网页 / curl 都直接用，不额外开接口
-String cap_slot_text(uint16_t i) {
-    if (i >= g_cap_used) return String();
+String cap_slot_text(uint16_t i) {    if (i >= g_cap_used) return String();
     CapSlot &s = g_cap[i];
     String t;
     t.reserve(80);
@@ -118,6 +118,15 @@ String cap_slot_text(uint16_t i) {
     t += '|';
     for (uint8_t b = 0; b < s.dlc; b++) { if (b) t += ' '; t += String((unsigned int)s.last[b], HEX); }
     return t;
+}
+
+// 上电 5 秒后自动抓 90 秒：不依赖 WiFi，插 USB 看串口就行
+void cap_auto_tick(uint32_t now) {
+    if (g_cap_auto) return;
+    if ((int32_t)(now - 5000) < 0) return;
+    g_cap_auto = true;
+    cap_begin(90000u);
+    Serial.println("[CAP] auto 90s, no wifi needed");
 }
 
 // process_frame 入口调用：只记，不改，不发
@@ -154,6 +163,15 @@ RX_NEW = '''static NOINLINE void process_frame(CanBusId bus, const CanFrame &fra
     // ''' + MARK + ''' 按键抓包：只读，窗口内记每个 ID 的帧数/首帧/末帧
     cap_note(frame.id, frame.data, frame.dlc);
     uint32_t now = millis();
+'''
+
+# 上电自动抓一把：插 USB 就能录，不依赖 WiFi
+LOOP_OLD = '''    gear_nag_tick(now);                        // [v13.6] AP 免打扰
+'''
+
+LOOP_NEW = '''    gear_nag_tick(now);                        // [v13.6] AP 免打扰
+
+    cap_auto_tick(now);                        // ''' + MARK + ''' 上电 5 秒后自动抓 90 秒（不依赖 WiFi）
 '''
 
 # ── web_dashboard.cpp ───────────────────────────────────────────────────────
@@ -257,6 +275,7 @@ def main(root):
             MODULE + "\nstatic NOINLINE void process_frame(CanBusId bus, const CanFrame &frame) {\n",
             "main.cpp/module")
     m = one(m, RX_OLD, RX_NEW, "main.cpp/rx")
+    m = one(m, LOOP_OLD, LOOP_NEW, "main.cpp/loop")
 
     w = one(w, HTML_OLD, HTML_NEW, "web/html")
     w = one(w, JS_OLD, JS_NEW, "web/js")
