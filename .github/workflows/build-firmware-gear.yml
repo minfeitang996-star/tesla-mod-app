@@ -1,4 +1,4 @@
-﻿name: Build Gear-Board Firmware
+name: Build Gear-Board Firmware
 
 on:
   workflow_dispatch:
