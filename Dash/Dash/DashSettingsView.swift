@@ -60,6 +60,11 @@ struct DashSettingsView: View {
     private var mmTaps: Int { client.int("mm_taps") }
     private var mmBlock: Int { client.int("mm_block") }
     private var mmLeft: Int { client.int("mm_left") }
+    // v2.21：腰托通道诊断（固件 v13.20 起，缺字段回 -1）
+    private var mmB3: Int { client.int("mm_b3") }
+    private var mmSw: Int { client.int("mm_sw") }
+    private var mmSwB3: Int { client.int("mm_sw_b3") }
+    private var mmSwAge: Int { client.int("mm_sw_age") }
 
     private var mmDirName: String {
         switch mmDir {
@@ -87,6 +92,32 @@ struct DashSettingsView: View {
         case 3: return "帧没发出去（发送失败）"
         default: return ""
         }
+    }
+
+    private func mmPair(_ v: Int, _ shift: Int) -> String {
+        switch (v >> shift) & 3 {
+        case 2: return "按"
+        case 1: return "松"
+        case 0: return "—"
+        default: return "?"
+        }
+    }
+
+    /// 原车 0x3C2 mux0 的 byte3 腰托四位（静止应该是 0x55 = 四格全松）
+    private var mmB3Text: String {
+        guard mmB3 >= 0 else { return "板子还没回这个字段" }
+        let hex = String(format: "0x%02X", mmB3)
+        return "\(hex)（下\(mmPair(mmB3, 0)) 上\(mmPair(mmB3, 2)) 内\(mmPair(mmB3, 4)) 外\(mmPair(mmB3, 6))）"
+    }
+
+    private var mmSwText: String {
+        guard mmSw >= 0 else { return "板子还没回这个字段" }
+        if mmSw == 0 {
+            return "变化 0 次 —— 关掉按摩、手按腰托键 2 秒，这行不涨就说明腰托开关不在 CAN 上"
+        }
+        let hex = String(format: "0x%02X", mmSwB3)
+        let ago = mmSwAge >= 0 ? "\(mmSwAge / 1000) 秒前" : "—"
+        return "变化 \(mmSw) 次 · 最后 \(hex) · \(ago)"
     }
 
     private var flashStatusText: String {
@@ -618,7 +649,7 @@ struct DashSettingsView: View {
                     Text("座椅腰托按摩")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.textColor)
-                    Text("开 = 板子照人手的节奏一下一下按腰托（上 → 下 → 内 → 外，一组 3 下），20 分钟自动停")
+                    Text("开 = 板子照人的节奏按腰托：按住约 0.8 秒（期间密发帧），松 0.35 秒，一下一下按（上 → 下 → 内 → 外，一组 3 下），20 分钟自动停")
                         .font(.system(size: 11))
                         .foregroundColor(theme.text3Color)
                 }
@@ -648,6 +679,21 @@ struct DashSettingsView: View {
                 Text(mmBlockText)
                     .font(.system(size: 11))
                     .foregroundColor(theme.yellow)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // v2.21 腰托通道诊断：直接看原车这一字节有没有被人手按出变化
+            VStack(alignment: .leading, spacing: 3) {
+                Text("腰托通道诊断")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Text("原车腰托位 \(mmB3Text)")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(mmSwText)
+                    .font(.system(size: 11))
+                    .foregroundColor(mmSw > 0 ? theme.accentColor : theme.text3Color)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
