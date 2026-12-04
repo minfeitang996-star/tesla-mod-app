@@ -65,6 +65,10 @@ struct DashSettingsView: View {
     private var mmSw: Int { client.int("mm_sw") }
     private var mmSwB3: Int { client.int("mm_sw_b3") }
     private var mmSwAge: Int { client.int("mm_sw_age") }
+    // v2.22：学会人手真帧的程度（固件 v13.21 起）
+    private var mmLearn: Int { client.int("mm_learn") }
+    private var mmLearnCnt: Int { client.int("mm_learn_cnt") }
+    private var mmLearnHex: String { client.string("mm_learn_hex") ?? "" }
 
     private var mmDirName: String {
         switch mmDir {
@@ -118,6 +122,21 @@ struct DashSettingsView: View {
         let hex = String(format: "0x%02X", mmSwB3)
         let ago = mmSwAge >= 0 ? "\(mmSwAge / 1000) 秒前" : "—"
         return "变化 \(mmSw) 次 · 最后 \(hex) · \(ago)"
+    }
+
+    /// 四个方向学会没有：位0=下 位1=上 位2=内 位3=外
+    private var mmLearnText: String {
+        guard mmLearn >= 0 else { return "板子还没回这个字段" }
+        let names = ["下", "上", "内", "外"]
+        var parts: [String] = []
+        for i in 0..<4 {
+            let ok = (mmLearn & (1 << i)) != 0
+            parts.append("\(names[i])\(ok ? "✓" : "✗")")
+        }
+        if mmLearn == 0 {
+            return "还没学会 —— 关掉按摩，用手把上、下、内、外各按一次"
+        }
+        return parts.joined(separator: " ")
     }
 
     private var flashStatusText: String {
@@ -695,6 +714,16 @@ struct DashSettingsView: View {
                     .font(.system(size: 11))
                     .foregroundColor(mmSw > 0 ? theme.accentColor : theme.text3Color)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("学会：\(mmLearnText)")
+                    .font(.system(size: 11))
+                    .foregroundColor(mmLearn > 0 ? theme.accentColor : theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                if mmLearn > 0 && !mmLearnHex.isEmpty {
+                    Text("最近学会帧 \(mmLearnHex)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(theme.text3Color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Divider().background(theme.borderColor)
@@ -770,7 +799,7 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("按摩：按住 450ms、松 250ms 算一下；按住期间跟着原车 0x3C2 每帧补一帧“按住”，松手回一帧“松开”；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
+            Text("按摩（v13.21 起）：先把按摩关掉、用手把上/下/内/外各按一次，板子记住你按的那一帧 8 字节；开按摩后原样复读它 —— 按住 0.8 秒期间每 100ms 复读一次，松 0.35 秒复读原车静止帧；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
