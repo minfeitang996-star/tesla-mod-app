@@ -61,7 +61,7 @@ jobs:
       - name: Apply v1316 (249 template TTL 15s, capture count + age status)
         run: python app/firmware-patch/apply-gear-mm-v1316-patch.py firmware
 
-      - name: Apply v1317 (human-style taps: 1 PULL + release per tap, 330ms, counter follow)
+      - name: Apply v1317 (human-style 249 taps - 1 PULL + release per 330ms, counter follow)
         run: python app/firmware-patch/apply-gear-mm-v1317-patch.py firmware
 
 
