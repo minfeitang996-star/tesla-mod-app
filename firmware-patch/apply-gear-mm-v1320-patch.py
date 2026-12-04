@@ -53,7 +53,13 @@ def patch_main(root):
     w = one(w,
             "static uint32_t g_mm_taps      = 0;     // 已按键次数\n",
             "static uint32_t g_mm_taps      = 0;     // 已按键次数\n"
-            "static uint32_t g_mm_next_tx   = 0;     // [v13.20] 按住期间下一帧密发时刻\n"
+            "static uint32_t g_mm_next_tx   = 0;     // [v13.20] 按住期间下一帧密发时刻\n",
+            path)
+
+    # 诊断变量必须声明在 mm_capture 之前（capture 在按摩段之前定义）
+    w = one(w,
+            "static uint32_t g_mm_m0_seq = 0;   // [v13.19] mux0 帧序号（按摩跟帧用）\n",
+            "static uint32_t g_mm_m0_seq = 0;   // [v13.19] mux0 帧序号（按摩跟帧用）\n"
             "// [v13.20] 诊断：原车 mux0 的 byte3 静止恒为 0x55（四格都是 01=松开）。\n"
             "// 人按腰托键时这一字节必然变形；记变化次数与最后值，判“腰托开关在不在 CAN 上”。\n"
             "static uint8_t  g_mm_b3_last   = 0;\n"
