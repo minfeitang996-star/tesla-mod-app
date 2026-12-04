@@ -69,6 +69,10 @@ struct DashSettingsView: View {
     private var mmLearn: Int { client.int("mm_learn") }
     private var mmLearnCnt: Int { client.int("mm_learn_cnt") }
     private var mmLearnHex: String { client.string("mm_learn_hex") ?? "" }
+    // v2.23：双击触发（固件 v13.22 起）
+    private var mtOn: Int { client.int("mt_on") }
+    private var mtStage: Int { client.int("mt_stage") }
+    private var mtCnt: Int { client.int("mt_cnt") }
 
     private var mmDirName: String {
         switch mmDir {
@@ -137,6 +141,22 @@ struct DashSettingsView: View {
             return "还没学会 —— 关掉按摩，用手把上、下、内、外各按一次"
         }
         return parts.joined(separator: " ")
+    }
+
+    private var mtStageName: String {
+        switch mtStage {
+        case 1: return "第一下按住"
+        case 2: return "两下之间松开"
+        case 3: return "第二下按住"
+        case 4: return "收手等座椅接手"
+        default: return "待机"
+        }
+    }
+
+    private var mmDtapText: String {
+        if mtOn == 1 { return "正在替你连按「内」：\(mtStageName)" }
+        if mtCnt > 0 { return "已触发 \(mtCnt) 次双击 —— 座椅自己动就说明通了" }
+        return "点一下 = 板子替你往「内」连按两下，叫座椅自己开始按摩"
     }
 
     private var flashStatusText: String {
@@ -668,7 +688,7 @@ struct DashSettingsView: View {
                     Text("座椅腰托按摩")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.textColor)
-                    Text("开 = 板子照人的节奏按腰托：按住约 0.8 秒（期间密发帧），松 0.35 秒，一下一下按（上 → 下 → 内 → 外，一组 3 下），20 分钟自动停")
+                    Text("备用：老式循环按 20 分钟（上 → 下 → 内 → 外一组 3 下）。正常不用它，用下面那个「连按两下」按钮")
                         .font(.system(size: 11))
                         .foregroundColor(theme.text3Color)
                 }
@@ -724,6 +744,33 @@ struct DashSettingsView: View {
                         .foregroundColor(theme.text3Color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+
+            Button {
+                client.send("mtap", 1)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "hand.tap.fill")
+                    Text("连按两下「内」启动腰托按摩")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(theme.accentColor.opacity(0.18))
+                .foregroundColor(theme.accentColor)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(mtOn == 1 ? theme.accentColor : theme.text3Color)
+                    .frame(width: 6, height: 6)
+                Text(mmDtapText)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
             }
 
             Divider().background(theme.borderColor)
