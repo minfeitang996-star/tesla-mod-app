@@ -39,10 +39,12 @@ struct DashSettingsView: View {
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private var active: Bool { client.int("op_mode") == 1 }
 
-    // v2.16：远光注入实况（固件 v13.15 起；老固件缺字段时回退“—”）
+    // v2.17：远光注入实况（固件 v13.16 起；老固件缺字段时回退“—”）
     private var flashReady: Bool { client.status["flash_ready"] != nil && client.bool("flash_ready") }
     private var flashTx: Int { client.int("flash_tx") }
     private var flashBlock: Int { client.int("flash_block") }
+    private var flashCap: Int { client.int("flash_cap") }
+    private var flashAge: Int { client.int("flash_age") }
     private var flashStatusText: String {
         switch flashBlock {
         case 0: return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
@@ -593,6 +595,18 @@ struct DashSettingsView: View {
                 Text(flashStatusText)
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
+            }
+
+            if flashCap > 0 {
+                Text("已捕获 \(flashCap) 帧 249 · 上次 \(flashAge) ms 前")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("还没收到过 249 拨杆帧（捕获为 0）")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.yellow)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Text("远光走原车 249 拨杆通道；先点 3 秒短试，上面这行看实发帧数和拦截原因。")
