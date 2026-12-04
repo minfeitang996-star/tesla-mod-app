@@ -19,7 +19,7 @@ v13.15 — 远光快闪注入走主 TX 通道并把发送实况上报到 /api/st
     flash_ready  1=249 活模板在 3000ms 有效期内；0=没抓到/已过期
     flash_tx     本次实际送上总线的 249 帧数（含收尾回零帧）
     flash_block  0=ok 1=listen_only 2=autopark 3=ota 4=no_template 5=stale
-                 6=tx_failed 7=quiet_hold
+                 6=tx_failed（7=quiet_hold 为 FSD 板预留，挡位板不使用）
   既有 massage_on / flash_last 字段名不变。
 """
 import io
@@ -160,7 +160,7 @@ static void mm_hb_burst(uint32_t dur_ms, uint8_t hb) {
         CanFrame f = {};
         mm_build_249(&f, hb);
         if (!send_on_bus(g_mm_249_bus, f)) {
-            g_flash_block = tx_quiet_hold() ? 7u : 6u;
+            g_flash_block = 6u;                          // 挡位板无 FSD 静默期符号，失败统一记 tx_failed
             break;
         }
         g_flash_tx++;
