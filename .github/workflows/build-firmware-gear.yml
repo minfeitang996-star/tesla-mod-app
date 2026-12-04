@@ -61,6 +61,9 @@ jobs:
       - name: Apply v1316 (249 template TTL 15s, capture count + age status)
         run: python app/firmware-patch/apply-gear-mm-v1316-patch.py firmware
 
+      - name: Apply v1317 (human-style taps: 1 PULL + release per tap, 330ms, counter follow)
+        run: python app/firmware-patch/apply-gear-mm-v1317-patch.py firmware
+
 
       - name: Install PlatformIO
         run: |
@@ -73,7 +76,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.16
+          FW_VERSION: v13.17
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images

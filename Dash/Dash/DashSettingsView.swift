@@ -45,9 +45,14 @@ struct DashSettingsView: View {
     private var flashBlock: Int { client.int("flash_block") }
     private var flashCap: Int { client.int("flash_cap") }
     private var flashAge: Int { client.int("flash_age") }
+    // v2.18：点射实况（固件 v13.17 起，缺字段回 -1）
+    private var flashTaps: Int { client.int("flash_taps") }
+    private var flashMode: Int { client.int("flash_mode") }
     private var flashStatusText: String {
         switch flashBlock {
-        case 0: return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
+        case 0:
+            if flashTaps > 0 { return "补拨 \(flashTaps) 下 · 发 \(flashTx) 帧" }
+            return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
         case 1: return "板子仅监听，没发出去"
         case 2: return "驻车拦截，没发出去"
         case 3: return "车辆升级中，没发出去"
@@ -597,6 +602,13 @@ struct DashSettingsView: View {
                     .foregroundColor(theme.text3Color)
             }
 
+            if flashTaps >= 0 && (flashTaps > 0 || flashTx > 0) {
+                Text(flashMode == 1 ? "counter 跟随原车 +1（没抢帧）" : "counter 自走（原车 600ms 没来）")
+                    .font(.system(size: 11))
+                    .foregroundColor(flashMode == 1 ? theme.accentColor : theme.yellow)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if flashCap > 0 {
                 Text("已捕获 \(flashCap) 帧 249 · 上次 \(flashAge) ms 前")
                     .font(.system(size: 11))
@@ -609,7 +621,7 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("远光走原车 249 拨杆通道；先点 3 秒短试，上面这行看实发帧数和拦截原因。")
+            Text("远光走原车 249 拨杆通道：每 330ms 补一下（一下一个 PULL、120ms 后松手），3 秒约 9 下、5 秒约 15 下；上面这行看补拨次数和拦截原因。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
