@@ -52,6 +52,43 @@ struct DashSettingsView: View {
     private var flashTaps: Int { client.int("flash_taps") }
     private var flashMode: Int { client.int("flash_mode") }
     private var flashSrc: Int { client.int("flash_src") }
+    // v2.20：座椅按摩按键节奏实况（固件 v13.19 起，缺字段回 -1）
+    private var mmDir: Int { client.int("mm_dir") }
+    private var mmTap: Int { client.int("mm_tap") }
+    private var mmGroup: Int { client.int("mm_group") }
+    private var mmFrames: Int { client.int("mm_frames") }
+    private var mmTaps: Int { client.int("mm_taps") }
+    private var mmBlock: Int { client.int("mm_block") }
+    private var mmLeft: Int { client.int("mm_left") }
+
+    private var mmDirName: String {
+        switch mmDir {
+        case 0: return "下"
+        case 1: return "上"
+        case 2: return "内"
+        case 3: return "外"
+        default: return "—"
+        }
+    }
+
+    /// 板子实际在按第几下（1…3）
+    private var mmTapNo: Int { min(max(mmTap, 0) + 1, 3) }
+
+    private var mmLeftText: String {
+        guard mmLeft >= 0 else { return "—" }
+        return String(format: "%02d:%02d", mmLeft / 60, mmLeft % 60)
+    }
+
+    private var mmBlockText: String {
+        switch mmBlock {
+        case 0: return ""
+        case 1: return "还没收到 0x3C2 mux0，腰托模板没建起来"
+        case 2: return "被闸门拦住（仅监听 / 驻车 / 升级中）"
+        case 3: return "帧没发出去（发送失败）"
+        default: return ""
+        }
+    }
+
     private var flashStatusText: String {
         switch flashBlock {
         case 0:
@@ -581,12 +618,38 @@ struct DashSettingsView: View {
                     Text("座椅腰托按摩")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.textColor)
-                    Text("开 = 双击腰托上键启动；关 = 再双击停止；20 分钟自动停")
+                    Text("开 = 板子照人手的节奏一下一下按腰托（上 → 下 → 内 → 外，一组 3 下），20 分钟自动停")
                         .font(.system(size: 11))
                         .foregroundColor(theme.text3Color)
                 }
             }
             .tint(theme.accentColor)
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill((massageOn && mmBlock == 0) ? theme.accentColor : theme.yellow)
+                    .frame(width: 6, height: 6)
+                Text(massageOn ? "正在按：\(mmDirName) · 本组第 \(mmTapNo) 下 · 剩 \(mmLeftText)"
+                               : "按摩没开")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+            }
+
+            if massageOn || mmFrames > 0 {
+                Text("已按 \(max(mmTaps, 0)) 下 · 已发 \(max(mmFrames, 0)) 帧 3C2 · 完成 \(max(mmGroup, 0)) 组")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !mmBlockText.isEmpty {
+                Text(mmBlockText)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.yellow)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Divider().background(theme.borderColor)
 
@@ -661,7 +724,7 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
+            Text("按摩：按住 450ms、松 250ms 算一下；按住期间跟着原车 0x3C2 每帧补一帧“按住”，松手回一帧“松开”；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
