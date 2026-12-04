@@ -22,6 +22,9 @@ struct DashSettingsView: View {
 
     /// v2.15：座椅腰托按摩 / 远光快闪（固件 v13.12 起），板子状态为准，不持久化
     @State private var massageOn = false
+    /// v2.19：拨杆触发自动补闪（固件 v13.18），板子状态为准
+    @State private var stalkAuto = true
+    @State private var stalkLong = 20
 
     @Environment(\.dismiss) private var dismiss
 
@@ -48,10 +51,14 @@ struct DashSettingsView: View {
     // v2.18：点射实况（固件 v13.17 起，缺字段回 -1）
     private var flashTaps: Int { client.int("flash_taps") }
     private var flashMode: Int { client.int("flash_mode") }
+    private var flashSrc: Int { client.int("flash_src") }
     private var flashStatusText: String {
         switch flashBlock {
         case 0:
-            if flashTaps > 0 { return "补拨 \(flashTaps) 下 · 发 \(flashTx) 帧" }
+            if flashTaps > 0 {
+                let by = flashSrc == 1 ? "拨杆触发 · " : ""
+                return "\(by)补拨 \(flashTaps) 下 · 发 \(flashTx) 帧"
+            }
             return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
         case 1: return "板子仅监听，没发出去"
         case 2: return "驻车拦截，没发出去"
@@ -158,6 +165,7 @@ struct DashSettingsView: View {
             syncGearWheel()
             adoptNagFromBoard()
             adoptMmFromBoard()
+            adoptStalkFromBoard()
         }
         .onChange(of: client.reachable) { up in
             // 刚连上（或换了板子地址）就把设置补发一遍，避免板子还是上一次的绑定
@@ -165,6 +173,7 @@ struct DashSettingsView: View {
                 syncGearWheel()
                 adoptNagFromBoard()   // 免打扰反过来：先读板子，网页上改过的以板子为准
                 adoptMmFromBoard()
+                adoptStalkFromBoard()
             }
         }
         .onChange(of: gearEnabled) { _ in syncGearWheel() }
@@ -173,6 +182,8 @@ struct DashSettingsView: View {
         .onChange(of: nagMode) { _ in syncNag() }
         .onChange(of: nagInt) { _ in syncNag() }
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
+        .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
+        .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
     }
 
     // MARK: - 通用卡片
@@ -589,6 +600,35 @@ struct DashSettingsView: View {
                 flashButton(10000, "10 秒")
             }
 
+            Divider().background(theme.borderColor)
+
+            Toggle(isOn: $stalkAuto) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("拨杆一拉自动补闪")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("往上抬一下杆 → 补 5 下；600ms 内连抬两下 → 长闪")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            HStack(alignment: .firstTextBaseline) {
+                Text("双拨长闪")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Spacer(minLength: 6)
+                Text("连抬两下按这个时长闪")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+
+            HStack(spacing: 8) {
+                stalkLongButton(20)
+                stalkLongButton(25)
+            }
+
             HStack(spacing: 6) {
                 Circle()
                     .fill(flashReady ? theme.accentColor : theme.yellow)
@@ -621,7 +661,7 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("远光走原车 249 拨杆通道：每 330ms 补一下（一下一个 PULL、120ms 后松手），3 秒约 9 下、5 秒约 15 下；上面这行看补拨次数和拦截原因。")
+            Text("按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
@@ -643,10 +683,38 @@ struct DashSettingsView: View {
         .buttonStyle(.plain)
     }
 
+    private func stalkLongButton(_ sec: Int) -> some View {
+        let on = stalkLong == sec
+        return Button {
+            guard stalkLong != sec else { return }
+            stalkLong = sec
+        } label: {
+            Text("\(sec) 秒")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 板子有 massage_on 字段就回读，没有就保持默认关
     private func adoptMmFromBoard() {
         guard client.status["massage_on"] != nil else { return }
         massageOn = client.bool("massage_on")
+    }
+
+    /// v2.19：拨杆触发设置回读（老固件没有这几个字段就不动）
+    private func adoptStalkFromBoard() {
+        guard client.status["stalk_auto"] != nil else { return }
+        let on = client.bool("stalk_auto")
+        let len = client.int("stalk_long")
+        if stalkAuto != on { stalkAuto = on }
+        if len == 20 || len == 25, stalkLong != len { stalkLong = len }
     }
 
     // MARK: - 板子
