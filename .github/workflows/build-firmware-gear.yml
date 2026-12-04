@@ -84,6 +84,9 @@ jobs:
       - name: Apply v1325 (lumbar double tap direction OUT, 10ms dense hold, massage test page)
         run: python app/firmware-patch/apply-gear-mm-v1325-patch.py firmware
 
+      - name: Apply v1326 (lumbar live-snapshot 3C2, no stale replay, follow car frames)
+        run: python app/firmware-patch/apply-gear-mm-v1326-patch.py firmware
+
 
       - name: Install PlatformIO
         run: |
@@ -96,7 +99,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.25
+          FW_VERSION: v13.26
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
