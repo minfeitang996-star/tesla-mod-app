@@ -73,6 +73,9 @@ struct DashSettingsView: View {
     private var mtOn: Int { client.int("mt_on") }
     private var mtStage: Int { client.int("mt_stage") }
     private var mtCnt: Int { client.int("mt_cnt") }
+    // v2.24：双击节奏两档（固件 v13.23 起）1=快 2=慢 3=标准 0=没触发过
+    private var mtMode: Int { client.int("mt_mode") }
+    private var mtFrames: Int { client.int("mt_frames") }
 
     private var mmDirName: String {
         switch mmDir {
@@ -153,9 +156,18 @@ struct DashSettingsView: View {
         }
     }
 
+    private var mtModeName: String {
+        switch mtMode {
+        case 1: return "快双击 150/150"
+        case 2: return "慢双击 500/500"
+        case 3: return "标准 180/140"
+        default: return "没触发过"
+        }
+    }
+
     private var mmDtapText: String {
-        if mtOn == 1 { return "正在替你连按「内」：\(mtStageName)" }
-        if mtCnt > 0 { return "已触发 \(mtCnt) 次双击 —— 座椅自己动就说明通了" }
+        if mtOn == 1 { return "正在替你连按「内」（\(mtModeName)）：\(mtStageName)" }
+        if mtCnt > 0 { return "已触发 \(mtCnt) 次（最后一次 \(mtModeName)，发了 \(max(mtFrames, 0)) 帧）—— 座椅动了就说明这一档对" }
         return "点一下 = 板子替你往「内」连按两下，叫座椅自己开始按摩"
     }
 
@@ -681,6 +693,37 @@ struct DashSettingsView: View {
 
     // MARK: - 灯光 / 座椅（v2.15，固件 v13.12）
 
+
+    private func mtapButton(_ mode: Int, _ title: String) -> some View {
+        Button {
+            client.send("mtap", mode)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "hand.tap.fill")
+                    .font(.system(size: 14))
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(mtapModeTitle(mode))
+                    .font(.system(size: 9))
+                    .opacity(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background((mtMode == mode ? theme.accentColor.opacity(0.30) : theme.accentColor.opacity(0.12)))
+            .foregroundColor(theme.accentColor)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func mtapModeTitle(_ m: Int) -> String {
+        switch m {
+        case 1: return "按150 / 松150"
+        case 2: return "按500 / 松500"
+        default: return "按180 / 松140"
+        }
+    }
+
     private var mmCard: some View {
         card("灯光 / 座椅（测试）") {
             Toggle(isOn: $massageOn) {
@@ -746,21 +789,17 @@ struct DashSettingsView: View {
                 }
             }
 
-            Button {
-                client.send("mtap", 1)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.tap.fill")
-                    Text("连按两下「内」启动腰托按摩")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(theme.accentColor.opacity(0.18))
-                .foregroundColor(theme.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+            // v2.24：双击节奏三档，现场挑一档能叫动座椅的
+            Text("三档各试一次：哪个按钮能让座椅动，以后就固定用哪档")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                mtapButton(1, "快 150")
+                mtapButton(2, "慢 500")
+                mtapButton(3, "标准")
             }
-            .buttonStyle(.plain)
 
             HStack(spacing: 6) {
                 Circle()

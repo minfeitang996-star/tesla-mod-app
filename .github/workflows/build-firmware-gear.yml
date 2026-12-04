@@ -75,6 +75,8 @@ jobs:
         run: python app/firmware-patch/apply-gear-mm-v1321-patch.py firmware
       - name: Apply v1322 (lumbar massage double tap trigger)
         run: python app/firmware-patch/apply-gear-mm-v1322-patch.py firmware
+      - name: Apply v1323 (double tap timing fast slow standard)
+        run: python app/firmware-patch/apply-gear-mm-v1323-patch.py firmware
 
 
       - name: Install PlatformIO
@@ -88,7 +90,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.22
+          FW_VERSION: v13.23
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
