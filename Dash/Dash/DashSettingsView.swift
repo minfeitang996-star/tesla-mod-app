@@ -38,6 +38,24 @@ struct DashSettingsView: View {
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private var active: Bool { client.int("op_mode") == 1 }
+
+    // v2.16：远光注入实况（固件 v13.15 起；老固件缺字段时回退“—”）
+    private var flashReady: Bool { client.status["flash_ready"] != nil && client.bool("flash_ready") }
+    private var flashTx: Int { client.int("flash_tx") }
+    private var flashBlock: Int { client.int("flash_block") }
+    private var flashStatusText: String {
+        switch flashBlock {
+        case 0: return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
+        case 1: return "板子仅监听，没发出去"
+        case 2: return "驻车拦截，没发出去"
+        case 3: return "车辆升级中，没发出去"
+        case 4: return "没抓到 249 模板"
+        case 5: return "模板已过期"
+        case 6: return "发送失败"
+        case 7: return "上电静默期拦截"
+        default: return "—"
+        }
+    }
     private var appVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
     }
@@ -564,7 +582,20 @@ struct DashSettingsView: View {
                 flashButton(10000, "10 秒")
             }
 
-            Text("探测性：帧里的 CRC 是照抄原车模板，车身若校验不通过会没反应；先短时长试。")
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(flashReady ? theme.accentColor : theme.yellow)
+                    .frame(width: 6, height: 6)
+                Text(flashReady ? "249 模板就绪" : "249 模板未就绪")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                Spacer(minLength: 6)
+                Text(flashStatusText)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+
+            Text("远光走原车 249 拨杆通道；先点 3 秒短试，上面这行看实发帧数和拦截原因。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
