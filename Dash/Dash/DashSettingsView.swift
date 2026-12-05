@@ -1076,21 +1076,72 @@ struct DashSettingsView: View {
         return a.joined(separator: "、") + " 开着"
     }
 
+    /// 双闪走的是哪条路：1=按车身按钮（前后一起亮）2=退回灌帧（只有后灯亮）
+    private var hzPathText: String {
+        let p = client.int("hz_path")
+        let bb = client.int("hz_bb")
+        var s: String
+        switch p {
+        case 1:  s = "走按钮：车身已接管，前后一起闪"
+        case 2:  s = "车没认按钮，已退回灌帧（只有后灯亮）"
+        default: s = "还没走过按钮路径"
+        }
+        if client.int("hz_btntx") > 0 { s += " · 已按 \(client.int("hz_btntx")) 帧" }
+        if bb != 0 {
+            var why = "码 \(bb)"
+            if bb == 3 { why = "车没反应" }
+            else if bb == 5 { why = "按了几次都没关掉" }
+            else if bb == 6 { why = "发帧失败" }
+            else if bb == 9 { why = "底片过期" }
+            s += " · \(why)"
+        }
+        return s
+    }
+
+    /// 门把手长拉：按住几秒、触发几次（执行开箱还等命令帧）
+    private var hzHandleText: String {
+        var a: [String] = []
+        if client.int("fh") != 0 {
+            a.append("主驾把手 \(client.int("fh_hold") / 1000) 秒 · 已到点 \(client.int("fh_cnt")) 次")
+        }
+        if client.int("th") != 0 {
+            a.append("左后把手 \(client.int("th_hold") / 1000) 秒 · 已到点 \(client.int("th_cnt")) 次")
+        }
+        if a.isEmpty { return "" }
+        return a.joined(separator: " · ") + "（开箱命令帧还没录到，现在只计时）"
+    }
+
     @ViewBuilder
     private var hzReadRow: some View {
         if client.reachable && client.status["hz_on"] != nil {
-            HStack(spacing: 6) {
-                Text(client.bool("hz_act") ? "正在闪 · 剩 \(client.int("hz_left")) 秒" : "待命")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(client.bool("hz_act") ? .orange : theme.text3Color)
-                Text("已发 \(client.int("hz_tx")) 帧 · \(hzDoorText)")
-                    .font(.system(size: 11))
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text(client.bool("hz_act") ? "正在闪 · 剩 \(client.int("hz_left")) 秒" : "待命")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(client.bool("hz_act") ? .orange : theme.text3Color)
+                    Text("已发 \(client.int("hz_tx")) 帧 · \(hzDoorText)")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                    Spacer()
+                    Button("按住双闪") { client.send("hzb", 8000) }
+                        .font(.system(size: 11, weight: .semibold))
+                        .buttonStyle(.borderless)
+                        .foregroundColor(.orange)
+                    Button("直接灌帧") { client.send("hz", 8000) }
+                        .font(.system(size: 11, weight: .semibold))
+                        .buttonStyle(.borderless)
+                        .foregroundColor(theme.accentColor)
+                }
+                Text(hzPathText)
+                    .font(.system(size: 10))
                     .foregroundColor(theme.text3Color)
-                Spacer()
-                Button("试一下") { client.send("hz", 8000) }
-                    .font(.system(size: 11, weight: .semibold))
-                    .buttonStyle(.borderless)
-                    .foregroundColor(theme.accentColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                if client.int("fh") != 0 || client.int("th") != 0 {
+                    Text(hzHandleText)
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.text3Color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         } else if client.reachable {
             Text("固件还是老版本，刷 v13.34 起才认这个开关")
