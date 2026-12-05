@@ -106,6 +106,9 @@ jobs:
       - name: Apply v1333 (push-up cancels flash instantly)
         run: python app/firmware-patch/apply-gear-stalkcancel-v1333-patch.py firmware
 
+      - name: Apply v1334 (hazard on any door open - 0x3F5 request, doors 0x102/0x103)
+        run: python app/firmware-patch/apply-gear-hazarddoor-v1334-patch.py firmware
+
 
       - name: Install PlatformIO
         run: |
@@ -118,7 +121,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.33
+          FW_VERSION: v13.34
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
