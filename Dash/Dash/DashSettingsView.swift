@@ -22,6 +22,22 @@ struct DashSettingsView: View {
     @AppStorage("dash_nag_mode") private var nagMode: Int = 0     // 0 无感 / 1 左滚轮 / 2 右滚轮
     @AppStorage("dash_nag_int") private var nagInt: Int = 3       // 1 / 2 / 3 秒
 
+    /// v2.26：多功能（对标 488 盒子的功能表）——先存本地，固件 v13.34 起生效
+    @AppStorage("mx_turnfirst") private var mxTurnFirst = false        // 转向优先
+    @AppStorage("mx_hazarddoor") private var mxHazardDoor = false      // 开门双闪
+    @AppStorage("mx_brakeflash") private var mxBrakeFlash = false      // 急刹爆闪
+    @AppStorage("mx_brake_sec") private var mxBrakeSec = 6             // 急刹闪几秒 5/6/7/10
+    @AppStorage("mx_highbeamon") private var mxHighBeamOn = false      // AP 下远光常亮
+    @AppStorage("mx_fogcorner") private var mxFogCorner = false        // 低速转向雾灯补光
+    @AppStorage("mx_fogfront_blink") private var mxFogFrontBlink = false   // 前雾灯间隔闪
+    @AppStorage("mx_fogfront_gap") private var mxFogFrontGap = 2           // 前雾灯隔几秒
+    @AppStorage("mx_fogrear_blink") private var mxFogRearBlink = false     // 后雾灯间隔闪
+    @AppStorage("mx_fogrear_gap") private var mxFogRearGap = 2             // 后雾灯隔几秒
+    @AppStorage("mx_frunk_hold") private var mxFrunkHold = false       // 主驾门把手长拉开前备箱
+    @AppStorage("mx_frunk_sec") private var mxFrunkSec = 15            // 长拉几秒 10/15/20
+    @AppStorage("mx_trunk_hold") private var mxTrunkHold = false       // 左后门把手长拉开后备箱
+    @AppStorage("mx_trunk_sec") private var mxTrunkSec = 15            // 长拉几秒 10/15/20
+
     /// v2.15：座椅腰托按摩 / 远光快闪（固件 v13.12 起），板子状态为准，不持久化
     @State private var massageOn = false
     /// v2.19：拨杆触发自动补闪（固件 v13.18），板子状态为准
@@ -304,6 +320,7 @@ struct DashSettingsView: View {
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
+        .onChange(of: mxCfg) { _ in pushMultiCfg() }
     }
 
     /// v2.25：全部设置卡（两张布局共用这一份，避免两处各写一遍漂移）
@@ -313,6 +330,7 @@ struct DashSettingsView: View {
             gearCard
             nagCard
             mmCard
+            multiCard
             boardCard
             diagCard
             otaCard
@@ -955,6 +973,135 @@ struct DashSettingsView: View {
         let len = client.int("stalk_long")
         if stalkAuto != on { stalkAuto = on }
         if len == 20 || len == 25, stalkLong != len { stalkLong = len }
+    }
+
+    // MARK: - 多功能（对标盒子）
+
+    /// 整组配置拼成一个字符串：任何一项变了就整包重发，板子那边一次收齐
+    private var mxCfg: String {
+        return [
+            "tf=\(mxTurnFirst ? 1 : 0)",
+            "hd=\(mxHazardDoor ? 1 : 0)",
+            "bf=\(mxBrakeFlash ? 1 : 0)", "bs=\(mxBrakeSec)",
+            "hb=\(mxHighBeamOn ? 1 : 0)",
+            "fc=\(mxFogCorner ? 1 : 0)",
+            "ff=\(mxFogFrontBlink ? 1 : 0)", "fg=\(mxFogFrontGap)",
+            "rf=\(mxFogRearBlink ? 1 : 0)", "rg=\(mxFogRearGap)",
+            "fh=\(mxFrunkHold ? 1 : 0)", "fs=\(mxFrunkSec)",
+            "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)"
+        ].joined(separator: ",")
+    }
+
+    private func pushMultiCfg() {
+        client.send("multicfg", mxCfg)
+    }
+
+    private var multiCard: some View {
+        card("多功能（对标盒子）") {
+            Text("照着 488 那个盒子的功能表做的。开关先存在手机上，固件通了就直接生效；板子回执里能对上号的说明已经在跑。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("转向优先", "打转向灯的时候暂停补闪，不跟转向抢灯", $mxTurnFirst)
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("开门双闪", "任一车门打开就闪双闪，门关上自己停", $mxHazardDoor)
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("急刹爆闪", "车速骤降就闪双闪，闪够时间自己停", $mxBrakeFlash)
+            if mxBrakeFlash {
+                mxSecRow("闪几秒", [5, 6, 7, 10], $mxBrakeSec, "秒")
+            }
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("AP 下远光常亮", "AP 激活时上推拨杆，远光长亮不用一直按住", $mxHighBeamOn)
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("低速转向雾灯补光", "低速打转向，同侧雾灯跟着亮一下照盲区", $mxFogCorner)
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("前雾灯间隔闪", "大雾天用：亮一下停一下，一直循环", $mxFogFrontBlink)
+            if mxFogFrontBlink {
+                mxSecRow("隔几秒闪", [1, 2, 3, 5], $mxFogFrontGap, "秒")
+            }
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("后雾灯间隔闪", "同上，管后面那盏，雨雾天提醒后车", $mxFogRearBlink)
+            if mxFogRearBlink {
+                mxSecRow("隔几秒闪", [1, 2, 3, 5], $mxFogRearGap, "秒")
+            }
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("主驾门把手长拉开前备箱", "门把手拉住不放，够时间就开前备箱", $mxFrunkHold)
+            if mxFrunkHold {
+                mxSecRow("拉多久", [10, 15, 20], $mxFrunkSec, "秒")
+            }
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("左后门把手长拉开后备箱", "同上，左后门把手管后备箱", $mxTrunkHold)
+            if mxTrunkHold {
+                mxSecRow("拉多久", [10, 15, 20], $mxTrunkSec, "秒")
+            }
+        }
+    }
+
+    private func mxToggle(_ title: String, _ sub: String, _ b: Binding<Bool>) -> some View {
+        Toggle(isOn: b) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Text(sub)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(theme.accentColor)
+    }
+
+    private func mxSecRow(_ title: String, _ options: [Int], _ sel: Binding<Int>, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.text2Color)
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { v in
+                    mxSecButton(v, sel, unit)
+                }
+            }
+        }
+    }
+
+    private func mxSecButton(_ v: Int, _ sel: Binding<Int>, _ unit: String) -> some View {
+        let on = sel.wrappedValue == v
+        return Button {
+            guard sel.wrappedValue != v else { return }
+            sel.wrappedValue = v
+        } label: {
+            Text("\(v) \(unit)")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 板子
