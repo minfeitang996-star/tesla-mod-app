@@ -1031,6 +1031,34 @@ struct DashSettingsView: View {
 
             Divider().background(theme.borderColor)
 
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("开前备箱")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(theme.textColor)
+                    Spacer()
+                    Button {
+                        client.send("frunk", nil)
+                    } label: {
+                        Text(client.bool("fr_act") ? "停止" : "打开")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 7)
+                                .fill(client.bool("fr_act") ? Color.orange : Color.accentColor))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("点一下就开，不用去拉门把手。板子会替左车身喊一句「主驾门开着、把手正在拉」，车自己弹开，约 9 秒。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                frReadRow
+            }
+
+            Divider().background(theme.borderColor)
+
             mxToggle("急刹爆闪", "车速骤降就闪双闪，闪够时间自己停", $mxBrakeFlash)
             if mxBrakeFlash {
                 mxSecRow("闪几秒", [5, 6, 7, 10], $mxBrakeSec, "秒")
@@ -1130,6 +1158,43 @@ struct DashSettingsView: View {
         case 2:  return "倒车触发"
         case 3:  return "手动测试"
         default: return "空闲"
+        }
+    }
+
+    /// [v2.30] 开前备箱回执
+    private var frLatchText: String {
+        switch client.int("fr_latch") {
+        case 1: return "已弹开"
+        case 2: return "关着"
+        case 3: return "正在关"
+        case 4: return "正在开"
+        case 5: return "半开"
+        case 0, 7, 8: return "未知"
+        default: return "未知"
+        }
+    }
+
+    private var frBlockText: String {
+        switch client.int("fr_bb") {
+        case 3: return "没反应（车没理会）"
+        case 6: return "发送被挡"
+        default: return ""
+        }
+    }
+
+    @ViewBuilder
+    private var frReadRow: some View {
+        if client.reachable && client.status["fr_act"] != nil {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(client.bool("fr_act") ? "正在喊话…" : "待命")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(client.bool("fr_act") ? .orange : theme.text3Color)
+                Text("已发 \(client.int("fr_tx")) 帧 · 前备箱：\(frLatchText)" +
+                     (frBlockText.isEmpty ? "" : " · \(frBlockText)") +
+                     " · 成功 \(client.int("fr_cnt")) 次")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
         }
     }
 

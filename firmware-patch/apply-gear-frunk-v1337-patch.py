@@ -79,7 +79,7 @@ one(
     "static uint8_t  g_fr_step = 0u;          // 当前阶段\n"
     "static uint32_t g_fr_t0   = 0u;          // 本轮起点\n"
     "static uint32_t g_fr_next = 0u;          // 下一帧时刻\n"
-    "static CanBusId g_fr_bus  = CAN_BUS_1;   // 跟随车帧的总线\n"
+    "static CanBusId g_fr_bus  = CAN_BUS_PRIMARY;   // 跟随车帧的总线\n"
     "static bool     g_fr_seen = false;       // 收到过真实 0x102\n"
     "uint8_t  g_fr_latch = 0xFFu;             // 0x2E1 前备箱锁舌最近值\n"
     "uint32_t g_fr_cnt = 0u;                  // 累计成功次数\n"
@@ -200,6 +200,33 @@ one(
     "\n"
     "// ── 对账读口（页面 JSON 用）────────────────────────────────────────────────\n",
     "body")
+
+# ── 5b) 门把手长拉 → 真正开前备箱（原来只计数）───────────────────────────
+one(
+    "static void hz_handle_tick(uint32_t now) {\n"
+    "    if (g_fh_raw) {",
+    "void fr_start(uint32_t now);                              // " + MARK + " 前置\n"
+    "\n"
+    "static void hz_handle_tick(uint32_t now) {\n"
+    "    if (g_fr_active) {                             // " + MARK + " 重放期间不累计，防自触发\n"
+    "        g_fh_t0 = 0u; g_fh_ms = 0u; g_fh_hot = false;\n"
+    "        g_th_t0 = 0u; g_th_ms = 0u; g_th_hot = false;\n"
+    "        return;\n"
+    "    }\n"
+    "    if (g_fh_raw) {",
+    "handle_guard")
+
+one(
+    "        if (g_fh_on && !g_fh_hot && g_fh_ms >= (uint32_t)g_fs_s * 1000u) {\n"
+    "            g_fh_hot = true;\n"
+    "            g_fh_cnt++;                                    // 只记数：开前备箱的命令帧还没录到\n"
+    "        }",
+    "        if (g_fh_on && !g_fh_hot && g_fh_ms >= (uint32_t)g_fs_s * 1000u) {\n"
+    "            g_fh_hot = true;\n"
+    "            g_fh_cnt++;\n"
+    "            fr_start(now);                                 // " + MARK + " 真开前备箱\n"
+    "        }",
+    "handle_fire")
 
 # ── 6) loop ───────────────────────────────────────────────────────────────
 one(
