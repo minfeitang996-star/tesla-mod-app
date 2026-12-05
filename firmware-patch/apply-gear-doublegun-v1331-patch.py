@@ -51,9 +51,17 @@ def one(text, old, new, path):
     return text.replace(old, new, 1)
 
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "."
-MAIN = os.path.join(BASE, "main.cpp")
-WEB = os.path.join(BASE, "web_dashboard.cpp")
+def locate(base):
+    """接仓库根（firmware）也行，接 esp32/.firmware 目录也行。"""
+    for c in (base, os.path.join(base, "esp32", ".firmware")):
+        m = os.path.join(c, "main.cpp")
+        w = os.path.join(c, "web_dashboard.cpp")
+        if os.path.isfile(m) and os.path.isfile(w):
+            return m, w
+    return None, None
+
+
+MAIN, WEB = locate(sys.argv[1] if len(sys.argv) > 1 else ".")
 
 
 # ── main.cpp ────────────────────────────────────────────────────────────────
@@ -339,10 +347,13 @@ function sweepStop(){var L=document.getElementById('sw');'''
 
 
 def main():
-    if not os.path.isfile(MAIN):
-        raise SystemExit("main.cpp not found: %s" % MAIN)
-    if not os.path.isfile(WEB):
-        raise SystemExit("web_dashboard.cpp not found: %s" % WEB)
+    if not MAIN or not os.path.isfile(MAIN):
+        raise SystemExit("main.cpp not found under %s"
+                         % (sys.argv[1] if len(sys.argv) > 1 else "."))
+    if not WEB or not os.path.isfile(WEB):
+        raise SystemExit("web_dashboard.cpp not found under %s"
+                         % (sys.argv[1] if len(sys.argv) > 1 else "."))
+    print("target: %s" % os.path.dirname(MAIN))
 
     t = read(MAIN)
     t = one(t, OLD_DECL, NEW_DECL, MAIN)
