@@ -25,6 +25,7 @@ struct DashSettingsView: View {
     /// v2.26：多功能（对标 488 盒子的功能表）——先存本地，固件 v13.34 起生效
     @AppStorage("mx_turnfirst") private var mxTurnFirst = false        // 转向优先
     @AppStorage("mx_hazarddoor") private var mxHazardDoor = false      // 开门双闪
+    @AppStorage("mx_hazard_sec") private var mxHazardSec = 8           // 开门双闪闪几秒
     @AppStorage("mx_brakeflash") private var mxBrakeFlash = false      // 急刹爆闪
     @AppStorage("mx_brake_sec") private var mxBrakeSec = 6             // 急刹闪几秒 5/6/7/10
     @AppStorage("mx_highbeamon") private var mxHighBeamOn = false      // AP 下远光常亮
@@ -302,6 +303,7 @@ struct DashSettingsView: View {
             adoptNagFromBoard()
             adoptMmFromBoard()
             adoptStalkFromBoard()
+            pushMultiCfg()
         }
         .onChange(of: client.reachable) { up in
             // 刚连上（或换了板子地址）就把设置补发一遍，避免板子还是上一次的绑定
@@ -310,6 +312,7 @@ struct DashSettingsView: View {
                 adoptNagFromBoard()   // 免打扰反过来：先读板子，网页上改过的以板子为准
                 adoptMmFromBoard()
                 adoptStalkFromBoard()
+                pushMultiCfg()
             }
         }
         .onChange(of: gearEnabled) { _ in syncGearWheel() }
@@ -981,7 +984,7 @@ struct DashSettingsView: View {
     private var mxCfg: String {
         return [
             "tf=\(mxTurnFirst ? 1 : 0)",
-            "hd=\(mxHazardDoor ? 1 : 0)",
+            "hd=\(mxHazardDoor ? 1 : 0)", "hs=\(mxHazardSec)",
             "bf=\(mxBrakeFlash ? 1 : 0)", "bs=\(mxBrakeSec)",
             "hb=\(mxHighBeamOn ? 1 : 0)",
             "fc=\(mxFogCorner ? 1 : 0)",
@@ -1010,6 +1013,10 @@ struct DashSettingsView: View {
             Divider().background(theme.borderColor)
 
             mxToggle("开门双闪", "任一车门打开就闪双闪，门关上自己停", $mxHazardDoor)
+            if mxHazardDoor {
+                mxSecRow("闪几秒", [5, 8, 10, 15], $mxHazardSec, "秒")
+                hzReadRow
+            }
 
             Divider().background(theme.borderColor)
 
@@ -1053,6 +1060,42 @@ struct DashSettingsView: View {
             if mxTrunkHold {
                 mxSecRow("拉多久", [10, 15, 20], $mxTrunkSec, "秒")
             }
+        }
+    }
+
+    // 开门双闪的实时回执（固件 v13.34 起才有这些字段）
+    private var hzDoorText: String {
+        let m = client.int("hz_doors")
+        if m <= 0 { return "门都关着" }
+        var a: [String] = []
+        if m & 0x01 != 0 { a.append("主驾") }
+        if m & 0x02 != 0 { a.append("左后") }
+        if m & 0x04 != 0 { a.append("右前") }
+        if m & 0x08 != 0 { a.append("右后") }
+        if m & 0x10 != 0 { a.append("后备箱") }
+        return a.joined(separator: "、") + " 开着"
+    }
+
+    @ViewBuilder
+    private var hzReadRow: some View {
+        if client.reachable && client.status["hz_on"] != nil {
+            HStack(spacing: 6) {
+                Text(client.bool("hz_act") ? "正在闪 · 剩 \(client.int("hz_left")) 秒" : "待命")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(client.bool("hz_act") ? .orange : theme.text3Color)
+                Text("已发 \(client.int("hz_tx")) 帧 · \(hzDoorText)")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                Spacer()
+                Button("试一下") { client.send("hz", 8000) }
+                    .font(.system(size: 11, weight: .semibold))
+                    .buttonStyle(.borderless)
+                    .foregroundColor(theme.accentColor)
+            }
+        } else if client.reachable {
+            Text("固件还是老版本，刷 v13.34 起才认这个开关")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
         }
     }
 
