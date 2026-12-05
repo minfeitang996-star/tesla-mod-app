@@ -10,8 +10,18 @@ import io, os, sys
 MARK = "[v13.36]"
 
 BASE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
-M = os.path.join(BASE, "main.cpp")
-W = os.path.join(BASE, "web_dashboard.cpp")
+
+
+def locate(base):
+    for c in (base, os.path.join(base, "esp32", ".firmware")):
+        m = os.path.join(c, "main.cpp")
+        w = os.path.join(c, "web_dashboard.cpp")
+        if os.path.isfile(m) and os.path.isfile(w):
+            return m, w
+    raise SystemExit("main.cpp / web_dashboard.cpp not found under %r" % base)
+
+
+M, W = locate(BASE)
 
 src = io.open(M, encoding="utf-8").read()
 
