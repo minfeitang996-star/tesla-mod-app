@@ -8,6 +8,8 @@ import UIKit
 struct DashSettingsView: View {
     @ObservedObject var client: BoardClient
     @ObservedObject var wifi = WifiConnector.shared
+    /// v2.25：嵌到主界面里当第一页用（不要 NavigationStack、不要「完成」按钮）
+    var embedded: Bool = false
 
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @AppStorage("dash_swap_lr") private var swapLR: Bool = false
@@ -224,29 +226,28 @@ struct DashSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
-                    themeCard
-                    gearCard
-                    nagCard
-                    mmCard
-                    boardCard
-                    diagCard
-                    otaCard
-                    aboutCard
+        Group {
+            if embedded {
+                ScrollView(showsIndicators: false) {
+                    cardStack
                 }
-                .padding(16)
-            }
-            .background(theme.bgColor.ignoresSafeArea())
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(theme.bgColor, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .foregroundColor(theme.accentColor)
+                .background(theme.bgColor.ignoresSafeArea())
+            } else {
+                NavigationStack {
+                    ScrollView(showsIndicators: false) {
+                        cardStack
+                    }
+                    .background(theme.bgColor.ignoresSafeArea())
+                    .navigationTitle("设置")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(theme.bgColor, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { dismiss() }
+                                .foregroundColor(theme.accentColor)
+                        }
+                    }
                 }
             }
         }
@@ -303,6 +304,21 @@ struct DashSettingsView: View {
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
+    }
+
+    /// v2.25：全部设置卡（两张布局共用这一份，避免两处各写一遍漂移）
+    private var cardStack: some View {
+        VStack(spacing: 14) {
+            themeCard
+            gearCard
+            nagCard
+            mmCard
+            boardCard
+            diagCard
+            otaCard
+            aboutCard
+        }
+        .padding(16)
     }
 
     // MARK: - 通用卡片

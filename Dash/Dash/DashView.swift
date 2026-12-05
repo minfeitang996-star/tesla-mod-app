@@ -16,6 +16,8 @@ struct DashView: View {
     @AppStorage("dash_swc_side") private var swcSide: String = "right"
 
     @State private var showSettings = false
+    /// v2.25：一页模式。不再有「设置」二级页面，所有开关直接铺在第一页，只上下滚动。
+    @AppStorage("dash_one_page") private var onePage: Bool = true
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
 
@@ -26,24 +28,28 @@ struct DashView: View {
             let landscape = w > h
             ZStack {
                 theme.bgColor.ignoresSafeArea()
-                if landscape {
+                if onePage {
+                    onePageBody(w: w, h: h, landscape: landscape)
+                } else if landscape {
                     landscapeBody(w: w, h: h)
                 } else {
                     portraitBody(w: w, h: h)
                 }
-                VStack(spacing: 0) {
-                    topBar
-                        .padding(.horizontal, 14)
-                        .padding(.top, landscape ? 4 : 8)
-                    Spacer(minLength: 0)
-                    hintStrip
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, landscape ? 4 : 8)
+                if !onePage {
+                    VStack(spacing: 0) {
+                        topBar
+                            .padding(.horizontal, 14)
+                            .padding(.top, landscape ? 4 : 8)
+                        Spacer(minLength: 0)
+                        hintStrip
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, landscape ? 4 : 8)
+                    }
                 }
             }
             .frame(width: w, height: h)
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: onePage ? [] : .all)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
@@ -128,6 +134,56 @@ struct DashView: View {
         .padding(.top, 34)
         .padding(.bottom, 34)
         .frame(width: w, height: h)
+    }
+
+    // MARK: - [v2.25] 一页模式：状态 + 挡位 + 全部开关，一屏到底，没有二级页面
+
+    private func onePageBody(w: CGFloat, h: CGFloat, landscape: Bool) -> some View {
+        VStack(spacing: 0) {
+            onePageHeader
+                .padding(.horizontal, 14)
+                .padding(.top, landscape ? 8 : 12)
+                .padding(.bottom, 8)
+            HStack(spacing: 10) {
+                if swapLR {
+                    reverseButton.frame(height: 74)
+                    parkButton(width: nil, height: 74)
+                    driveButton.frame(height: 74)
+                } else {
+                    driveButton.frame(height: 74)
+                    parkButton(width: nil, height: 74)
+                    reverseButton.frame(height: 74)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            DashSettingsView(client: client, embedded: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: w, height: h)
+    }
+
+    private var onePageHeader: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(client.reachable ? theme.accentColor : theme.text3Color)
+                .frame(width: 8, height: 8)
+            Text(client.reachable ? "已连接" : "未连接")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.text2Color)
+            if let v = client.boardFwVersion, !v.isEmpty {
+                Text(v.hasPrefix("v") ? v : "v" + v)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(theme.text3Color)
+            }
+            Spacer(minLength: 0)
+            Text(speedText)
+                .font(.system(size: 32, weight: .black, design: .rounded))
+                .foregroundColor(speedTint)
+            Text("km/h")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(theme.text3Color)
+        }
     }
 
     // MARK: - 顶部
