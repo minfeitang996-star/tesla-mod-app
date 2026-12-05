@@ -26,6 +26,8 @@ struct DashSettingsView: View {
     @AppStorage("mx_turnfirst") private var mxTurnFirst = false        // 转向优先
     @AppStorage("mx_hazarddoor") private var mxHazardDoor = false      // 开门双闪
     @AppStorage("mx_hazard_sec") private var mxHazardSec = 8           // 开门双闪闪几秒
+    @AppStorage("mx_reverse_hz") private var mxReverseHz = false        // [v2.29] 倒车闪双闪
+    @AppStorage("mx_reverse_sec") private var mxReverseSec = 0          // 0=一直闪到退出 R
     @AppStorage("mx_brakeflash") private var mxBrakeFlash = false      // 急刹爆闪
     @AppStorage("mx_brake_sec") private var mxBrakeSec = 6             // 急刹闪几秒 5/6/7/10
     @AppStorage("mx_highbeamon") private var mxHighBeamOn = false      // AP 下远光常亮
@@ -991,7 +993,8 @@ struct DashSettingsView: View {
             "ff=\(mxFogFrontBlink ? 1 : 0)", "fg=\(mxFogFrontGap)",
             "rf=\(mxFogRearBlink ? 1 : 0)", "rg=\(mxFogRearGap)",
             "fh=\(mxFrunkHold ? 1 : 0)", "fs=\(mxFrunkSec)",
-            "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)"
+            "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)",
+            "rv=\(mxReverseHz ? 1 : 0)", "rs=\(mxReverseSec)"        // [v2.29]
         ].joined(separator: ",")
     }
 
@@ -1016,6 +1019,14 @@ struct DashSettingsView: View {
             if mxHazardDoor {
                 mxSecRow("闪几秒", [5, 8, 10, 15], $mxHazardSec, "秒")
                 hzReadRow
+            }
+
+            Divider().background(theme.borderColor)
+
+            mxToggle("倒车闪灯", "挂进倒挡就闪双闪，退出倒挡自己停（前后一起亮）", $mxReverseHz)
+            if mxReverseHz {
+                rvSecRow("闪多久", [0, 5, 10, 20], $mxReverseSec)
+                rvReadRow
             }
 
             Divider().background(theme.borderColor)
@@ -1096,6 +1107,44 @@ struct DashSettingsView: View {
             s += " · \(why)"
         }
         return s
+    }
+
+    // [v2.29] 倒车闪灯
+    private var rvGearText: String {
+        let g = client.int("rv_gear")
+        if g == 255 { return "还没收到挡位（车没上电或板子没读到 0x118）" }
+        var n = "挡位 \(g)"
+        if g == 0 { n = "无效挡" }
+        else if g == 1 { n = "P 挡" }
+        else if g == 2 { n = "R 挡·倒车" }
+        else if g == 3 { n = "N 挡" }
+        else if g == 4 { n = "D 挡" }
+        else if g == 7 { n = "SNA" }
+        if g == 2 { return "当前 \(n) · 正在闪" }
+        return "当前 \(n)"
+    }
+
+    private var rvSrcText: String {
+        switch client.int("hz_src") {
+        case 1:  return "开门触发"
+        case 2:  return "倒车触发"
+        case 3:  return "手动测试"
+        default: return "空闲"
+        }
+    }
+
+    @ViewBuilder
+    private var rvReadRow: some View {
+        if client.reachable && client.status["rv_on"] != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(rvGearText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(client.int("rv_gear") == 2 ? .orange : theme.text3Color)
+                Text("已触发 \(client.int("rv_cnt")) 次 · 闪灯来源：\(rvSrcText)")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
     }
 
     /// 门把手长拉：按住几秒、触发几次（执行开箱还等命令帧）
@@ -1185,6 +1234,40 @@ struct DashSettingsView: View {
             sel.wrappedValue = v
         } label: {
             Text("\(v) \(unit)")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // [v2.29] 倒车闪多久：0 表示一直闪到退出 R
+    private func rvSecRow(_ title: String, _ options: [Int], _ sel: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.text2Color)
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { v in
+                    rvSecButton(v, sel)
+                }
+            }
+        }
+    }
+
+    private func rvSecButton(_ v: Int, _ sel: Binding<Int>) -> some View {
+        let on = sel.wrappedValue == v
+        return Button {
+            guard sel.wrappedValue != v else { return }
+            sel.wrappedValue = v
+        } label: {
+            Text(v == 0 ? "一直闪" : "\(v) 秒")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
