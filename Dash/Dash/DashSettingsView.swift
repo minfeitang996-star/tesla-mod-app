@@ -36,8 +36,8 @@ struct DashSettingsView: View {
     @AppStorage("mx_fogfront_gap") private var mxFogFrontGap = 2           // 前雾灯隔几秒
     @AppStorage("mx_fogrear_blink") private var mxFogRearBlink = false     // 后雾灯间隔闪
     @AppStorage("mx_fogrear_gap") private var mxFogRearGap = 2             // 后雾灯隔几秒
-    @AppStorage("mx_frunk_hold") private var mxFrunkHold = false       // 主驾门把手长拉开前备箱
-    @AppStorage("mx_frunk_sec") private var mxFrunkSec = 15            // 长拉几秒 10/15/20
+    @AppStorage("mx_frunk_hold") private var mxFrunkHold = true        // 主驾门把手长拉开前备箱
+    @AppStorage("mx_frunk_sec") private var mxFrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
     @AppStorage("mx_trunk_hold") private var mxTrunkHold = false       // 左后门把手长拉开后备箱
     @AppStorage("mx_trunk_sec") private var mxTrunkSec = 15            // 长拉几秒 10/15/20
 
@@ -298,6 +298,7 @@ struct DashSettingsView: View {
             Text("停用后板子回到监听模式，不再发送任何 EAP / 挡位帧。要恢复再点一次「激活」。")
         }
         .onAppear {
+            migrateFrunkHold231()
             hostField = client.host
             ssidField = wifi.ssid
             passField = wifi.pass
@@ -983,6 +984,16 @@ struct DashSettingsView: View {
     // MARK: - 多功能（对标盒子）
 
     /// 整组配置拼成一个字符串：任何一项变了就整包重发，板子那边一次收齐
+    // v2.31：老版本把 mx_frunk_hold 存成 false、mx_frunk_sec 存成 15，
+    // 装新版也会沿用旧值，所以这里一次性改正过来（只跑一次）。
+    private func migrateFrunkHold231() {
+        let k = "mx_cfg_v231"
+        guard !UserDefaults.standard.bool(forKey: k) else { return }
+        UserDefaults.standard.set(true, forKey: "mx_frunk_hold")
+        UserDefaults.standard.set(6, forKey: "mx_frunk_sec")
+        UserDefaults.standard.set(true, forKey: k)
+    }
+
     private var mxCfg: String {
         return [
             "tf=\(mxTurnFirst ? 1 : 0)",
@@ -1050,7 +1061,7 @@ struct DashSettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                Text("点一下就开，不用去拉门把手。板子会替左车身喊一句「主驾门开着、把手正在拉」，车自己弹开，约 9 秒。")
+                Text("点一下就开，发 0x1F9 释放请求，车自己弹开，1~2 秒。手拉主驾门把手按住 6 秒也会开。")
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1090,7 +1101,7 @@ struct DashSettingsView: View {
 
             mxToggle("主驾门把手长拉开前备箱", "门把手拉住不放，够时间就开前备箱", $mxFrunkHold)
             if mxFrunkHold {
-                mxSecRow("拉多久", [10, 15, 20], $mxFrunkSec, "秒")
+                mxSecRow("拉多久", [4, 6, 8, 10], $mxFrunkSec, "秒")
             }
 
             Divider().background(theme.borderColor)
