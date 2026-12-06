@@ -150,6 +150,8 @@ jobs:
 
       - name: "Apply v1349 (fog refill 6ms later + door-status 5s stale re-arm, json line-safe)"
         run: python app/firmware-patch/apply-gear-fogdelay-doorstale-v1349-patch.py firmware
+      - name: "Apply v1350 (fog edge-trigger + 500ms hold, 0x3E3 also as 8-byte frame)"
+        run: python app/firmware-patch/apply-gear-fogedge-v1350-patch.py firmware
 
 
       - name: Install PlatformIO
@@ -163,7 +165,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.49
+          FW_VERSION: v13.50
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
