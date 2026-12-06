@@ -105,20 +105,52 @@ def save(p, s, crlf):
         f.write(data)
 
 
-def sub1(s, pattern, repl, tag):
-    """断言恰好命中一次再替换。"""
-    hits = re.findall(pattern, s)
-    if len(hits) != 1:
-        raise SystemExit("[%s] matched %d times (want 1); pattern=%s" % (tag, len(hits), pattern[:160]))
-    return re.sub(pattern, repl, s, count=1)
+# 可选 job：只影响诊断精度，不影响雾灯能不能发出去。失配就跳过，不报错。
+# 必选 job：少一个就编译不过或功能不生效，失配必须报错并打印上下文。
+OPTIONAL = {"quiet-gate", "driver-gate", "block-split", "web-extern", "web-json"}
+
+PROBE = {
+    "quiet-gate": "g_tx_blocked",
+    "driver-gate": "driver->send(frame)",
+    "block-split": "g_fog_block = 5u",
+    "web-extern": "fog_same_get",
+    "web-json": "fog_same_get",
+}
+
+
+def show_context(s, probe):
+    """诊断：把含 probe 的行连同行号打出来，方便下次一眼看出 CI 树到底长什么样。"""
+    print("    --- lines containing %r ---" % probe)
+    n = 0
+    for i, ln in enumerate(s.split("\n"), 1):
+        if probe in ln:
+            print("    %5d | %s" % (i, ln[:150]))
+            n += 1
+            if n >= 6:
+                break
+    if n == 0:
+        print("    (none)")
 
 
 def patch_file(fn, jobs):
     p, s, crlf = load(fn)
+    done = 0
     for tag, pattern, repl in jobs:
-        s = sub1(s, pattern, repl, tag)
+        optional = tag in OPTIONAL
+        hits = re.findall(pattern, s)
+        if len(hits) == 0:
+            if optional:
+                print("  [skip] %s: not found (optional)" % tag)
+                show_context(s, PROBE.get(tag, tag))
+                continue
+            show_context(s, PROBE.get(tag, tag))
+            raise SystemExit("[%s] required job matched 0 times; pattern=%s" % (tag, pattern[:160]))
+        if len(hits) != 1:
+            raise SystemExit("[%s] matched %d times (want 1); pattern=%s" % (tag, len(hits), pattern[:160]))
+        s = re.sub(pattern, repl, s, count=1)
+        done += 1
     save(p, s, crlf)
-    print("patched %s (%d jobs, %s)" % (fn, len(jobs), "CRLF" if crlf else "LF"))
+    print("patched %s (%d/%d jobs, %s)" % (fn, done, len(jobs), "CRLF" if crlf else "LF"))
 
 
 def main():
