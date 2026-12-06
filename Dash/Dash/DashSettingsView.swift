@@ -1238,6 +1238,9 @@ struct DashSettingsView: View {
         case 5:  return "发不出去（总线闸门挡住）"
         case 6:  return "没读到近光"
         case 7:  return "已发 \(sent) 帧，车不理会"
+        case 11: return "板子在只读模式，所有发送都关着，先点顶部「只读」切回正常"
+        case 12: return "自动泊车占着发送，等它退出"
+        case 13: return "OTA 升级中，暂时不能发"
         default: return sent > 0 ? "已发 \(sent) 帧，正在看车有没有反应" : "待命"
         }
     }

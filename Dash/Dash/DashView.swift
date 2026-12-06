@@ -176,6 +176,18 @@ struct DashView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(theme.text3Color)
             }
+            // [v2.34] 只读模式：所有注入在驱动第一行就被拒，不标出来会让人以为
+            // 是某个功能坏了。点一下切回正常（板子的 mode 指令是切换语义）。
+            if client.reachable && client.int("op_mode") != 1 {
+                Button { client.send("mode", 1) } label: {
+                    Text("只读 · 点这里切正常")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(theme.red, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
             Spacer(minLength: 0)
             Text(speedText)
                 .font(.system(size: 32, weight: .black, design: .rounded))
