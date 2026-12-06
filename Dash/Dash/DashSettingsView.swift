@@ -1111,6 +1111,7 @@ struct DashSettingsView: View {
             mxToggle("急刹爆闪", "车速骤降就闪双闪，闪够时间自己停", $mxBrakeFlash)
             if mxBrakeFlash {
                 mxSecRow("闪几秒", [5, 6, 7, 10], $mxBrakeSec, "秒")
+                essReadRow                            // [v2.38] 判没判、判到没，直接看
             }
 
             Divider().background(theme.borderColor)
@@ -1413,6 +1414,33 @@ struct DashSettingsView: View {
             }
         }
         .tint(theme.accentColor)
+    }
+
+    /// [v2.38] 急刹爆闪的自检：速度帧到没到、判了几次、掉速多少、触发几次
+    private var essWinN: Int { client.int("ess_win") }
+    private var essSpeedNow: Int {
+        if let n = client.dict("perf")["speed"] as? NSNumber { return Int(n.doubleValue) }
+        return 0
+    }
+    @ViewBuilder
+    private var essReadRow: some View {
+        if client.reachable && client.status["ess_win"] != nil {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(essWinN == 0
+                     ? "还没判过 —— 一条速度帧都没进来，这功能不会启动"
+                     : "判了 \(essWinN) 次 · 上次掉速 \(client.int("ess_dv")) km/h · 已触发 \(client.int("ess_n")) 次")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(essWinN == 0 ? .orange : theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("当前车速 \(essSpeedNow) km/h · 刹车 \(client.int("ess_brk") == 1 ? "踩着" : "没踩") · 刹车兜底 \(client.int("ess_brkn")) 次")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                // [v2.38] 三条速度帧各自收到多少 —— 哪条在总线上一眼看得出来
+                Text("速度帧：0x257 \(client.int("spd257")) · 0x116 \(client.int("spd116")) · 0x256 \(client.int("spd256"))")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
     }
 
     private func mxSecRow(_ title: String, _ options: [Int], _ sel: Binding<Int>, _ unit: String) -> some View {
