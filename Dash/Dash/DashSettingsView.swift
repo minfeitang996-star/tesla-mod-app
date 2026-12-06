@@ -1127,6 +1127,7 @@ struct DashSettingsView: View {
             if mxFogFrontBlink {
                 mxSecRow("隔几秒闪", [1, 2, 3, 5], $mxFogFrontGap, "秒")
             }
+            ffReadRow
 
             Divider().background(theme.borderColor)
 
@@ -1220,6 +1221,40 @@ struct DashSettingsView: View {
         case 5: return "半开"
         case 0, 7, 8: return "未知"
         default: return "未知"
+        }
+    }
+
+    /// [v2.33] 前雾灯自检：发得出去 / 车认不认，直接说人话，不用去看数字
+    private var ffVerdictText: String {
+        let blk  = client.int("fog_blk")
+        let sent = client.int("fog_s")
+        switch client.int("fog_v") {
+        case 1:  return "车认了，雾灯跟着闪"
+        case 2:  return "已发 \(sent) 帧，车不理会"
+        default: break
+        }
+        switch blk {
+        case 4:  return "没收到车的灯光帧（车睡了，或不在这个档）"
+        case 5:  return "发不出去（总线闸门挡住）"
+        case 6:  return "没读到近光"
+        case 7:  return "已发 \(sent) 帧，车不理会"
+        default: return sent > 0 ? "已发 \(sent) 帧，正在看车有没有反应" : "待命"
+        }
+    }
+
+    @ViewBuilder
+    private var ffReadRow: some View {
+        if client.reachable && client.status["fog_v"] != nil {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("自检：" + ffVerdictText)
+                    .font(.system(size: 11))
+                    .foregroundColor(client.int("fog_v") == 2 ? .orange : theme.text3Color)
+                if client.int("fog_lb") == 0 && client.int("fog_s") > 0 {
+                    Text("提示：没读到近光位，车可能直接忽略雾灯请求")
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
         }
     }
 
