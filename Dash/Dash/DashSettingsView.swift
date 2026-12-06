@@ -1235,7 +1235,10 @@ struct DashSettingsView: View {
         let why: String
         switch blk {
         case 4:  why = "没收到车 3E3"
-        case 5:  why = "补发被总线挡住"
+        // v2.37：v13.47 起把「哪道门挡的」拆开报，不再一律说成总线
+        case 5:  why = "驱动真的拒发"
+        case 6:  why = "被板子白名单挡住"
+        case 7:  why = "上电静默期"
         case 11: why = "板子只读，点顶部切回"
         case 12: why = "自动泊车占着发送"
         case 13: why = "OTA 升级中"

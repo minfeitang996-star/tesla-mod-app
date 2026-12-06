@@ -145,6 +145,9 @@ jobs:
       - name: "Apply v1346 (fog corrects every 0x3E3/0x3E2 right in the capture path, no timing window)"
         run: python app/firmware-patch/apply-gear-fogenforce-v1346-patch.py firmware
 
+      - name: "Apply v1347 (fog 0x3E3/0x3E2 joins the gear TX whitelist, split the blocking gate)"
+        run: python app/firmware-patch/apply-gear-fogwhitelist-v1347-patch.py firmware
+
 
       - name: Install PlatformIO
         run: |
@@ -157,7 +160,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.46
+          FW_VERSION: v13.47
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images
