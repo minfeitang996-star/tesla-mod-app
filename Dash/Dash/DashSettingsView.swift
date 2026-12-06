@@ -1121,6 +1121,13 @@ struct DashSettingsView: View {
             Divider().background(theme.borderColor)
 
             mxToggle("低速转向雾灯补光", "低速打转向，同侧雾灯跟着亮一下照盲区", $mxFogCorner)
+            if mxFogCorner {
+                fcReadRow                            // [v2.39] 打哪侧、车速、发了几帧、车认没认
+            }
+            Text("只有打转向时才动手；松转向立刻撤掉。车速超过门槛（默认 35）不补，\n车速帧一直没进来时不判速度直接补，免得像急刹那样整条功能沉默。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
 
             Divider().background(theme.borderColor)
 
@@ -1315,6 +1322,48 @@ struct DashSettingsView: View {
         case 4: return "底片还没抓到"
         case 6: return "发送被挡"
         case 7: return "关不掉"
+        default: return ""
+        }
+    }
+
+    /// [v2.39] 低速转向雾灯补光的自检行
+    @ViewBuilder
+    private var fcReadRow: some View {
+        if client.reachable && client.status["fc_side"] != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(fcSideText)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(client.int("fc_side") != 0 ? .orange : theme.text3Color)
+                    Text("车速 \(client.int("vnow")) km/h · 门槛 \(client.int("fc_kph"))")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                Text("已发 \(client.int("fc_tx")) 帧 · 车回显：\(client.bool("fc_echo") ? "同侧亮了" : "还没亮")" +
+                     (fcWhyText.isEmpty ? "" : " · \(fcWhyText)"))
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private var fcSideText: String {
+        switch client.int("fc_side") {
+        case 1: return "正在打左转"
+        case 2: return "正在打右转"
+        default: return "没在打转向"
+        }
+    }
+
+    private var fcWhyText: String {
+        switch client.int("fc_why") {
+        case 1: return "没转向不动手"
+        case 2: return "车速超过门槛"
+        case 3: return "还没收到车的 0x3E2，没底片可改"
+        case 4: return "车速帧没进来，按不判速度执行"
+        case 5: return "发不出去（总线闸门）"
         default: return ""
         }
     }
