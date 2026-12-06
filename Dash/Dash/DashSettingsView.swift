@@ -1123,17 +1123,17 @@ struct DashSettingsView: View {
 
             Divider().background(theme.borderColor)
 
-            mxToggle("前雾灯间隔闪", "大雾天用：亮一下停一下，一直循环", $mxFogFrontBlink)
+            mxToggle("前雾灯间隔闪", "大雾天用：前后雾灯一起，亮灭亮灭一直循环", $mxFogFrontBlink)
             if mxFogFrontBlink {
-                mxSecRow("隔几秒闪", [1, 2, 3, 5], $mxFogFrontGap, "秒")
+                mxSecRow("一亮一灭几秒", [1, 2, 3, 5], $mxFogFrontGap, "秒")
             }
             ffReadRow
 
             Divider().background(theme.borderColor)
 
-            mxToggle("后雾灯间隔闪", "同上，管后面那盏，雨雾天提醒后车", $mxFogRearBlink)
+            mxToggle("后雾灯间隔闪", "和前面那盏同步，雨雾天提醒后车", $mxFogRearBlink)
             if mxFogRearBlink {
-                mxSecRow("隔几秒闪", [1, 2, 3, 5], $mxFogRearGap, "秒")
+                mxSecRow("一亮一灭几秒", [1, 2, 3, 5], $mxFogRearGap, "秒")
             }
 
             Divider().background(theme.borderColor)
@@ -1224,24 +1224,22 @@ struct DashSettingsView: View {
         }
     }
 
-    /// [v2.33] 前雾灯自检：发得出去 / 车认不认，直接说人话，不用去看数字
+    /// [v2.35] 前雾灯：固件改成写「原因帧」0x3E3/0x3E2，跟着车的帧走
     private var ffVerdictText: String {
         let blk  = client.int("fog_blk")
         let sent = client.int("fog_s")
         switch client.int("fog_v") {
-        case 1:  return "车认了，雾灯跟着闪"
-        case 2:  return "已发 \(sent) 帧，车不理会"
+        case 1:  return "车认了，前后雾灯在闪"
+        case 2:  return "已跟发 \(sent) 帧，车回显没变（灯没亮）"
         default: break
         }
         switch blk {
-        case 4:  return "没收到车的灯光帧（车睡了，或不在这个档）"
-        case 5:  return "发不出去（总线闸门挡住）"
-        case 6:  return "没读到近光"
-        case 7:  return "已发 \(sent) 帧，车不理会"
-        case 11: return "板子在只读模式，所有发送都关着，先点顶部「只读」切回正常"
+        case 4:  return "没收到车的 3E3 帧（车睡了，或不在这个档）"
+        case 5:  return "发不出去（总线挡住）"
+        case 11: return "板子在只读模式，先点顶部「只读」切回正常"
         case 12: return "自动泊车占着发送，等它退出"
         case 13: return "OTA 升级中，暂时不能发"
-        default: return sent > 0 ? "已发 \(sent) 帧，正在看车有没有反应" : "待命"
+        default: return sent > 0 ? "已跟发 \(sent) 帧，跟着车的帧走" : "待命"
         }
     }
 
