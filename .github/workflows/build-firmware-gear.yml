@@ -139,7 +139,7 @@ jobs:
       - name: "Apply v1344 (tell listen-only / autopark / OTA apart instead of one vague send-failed)"
         run: python app/firmware-patch/apply-gear-gate-v1344-patch.py firmware
 
-      - name: "Apply v1345 (fog writes the cause frame 0x3E3/0x3E2, following the car frame)
+      - name: "Apply v1345 (fog writes the cause frame 0x3E3/0x3E2, following the car frame)"
         run: python app/firmware-patch/apply-gear-fogreason-v1345-patch.py firmware
 
 
