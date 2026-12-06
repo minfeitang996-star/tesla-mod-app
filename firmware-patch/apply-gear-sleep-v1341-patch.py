@@ -246,6 +246,13 @@ extern uint8_t  hz_btn_use_get(void);                     // [v13.41]
 extern uint8_t  hz_car_fresh_get(void);
 extern uint32_t hz_3c2_age_get(void);"""))
 
+WEB.append((
+r"""                j += "\"hz_age\":";   j += (int)hz_age_ms();    j += ',';""",
+r"""                j += "\"hz_age\":";   j += (int)hz_age_ms();    j += ',';    
+                j += "\"hz_btnuse\":"; j += (int)hz_btn_use_get();   j += ',';   // [v13.41]
+                j += "\"hz_fresh\":";  j += (int)hz_car_fresh_get(); j += ',';   // [v13.41]
+                j += "\"hz_awake\":";  j += (int)hz_3c2_age_get();   j += ',';   // [v13.41]"""))
+
 
 if __name__ == "__main__":
     locate()
