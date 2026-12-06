@@ -148,8 +148,8 @@ jobs:
       - name: "Apply v1347 (fog 0x3E3/0x3E2 joins the gear TX whitelist, split the blocking gate)"
         run: python app/firmware-patch/apply-gear-fogwhitelist-v1347-patch.py firmware
 
-      - name: "Apply v1348 (fog补发改 6ms 延后 + 开门双闪门状态超时自愈)"
-        run: python app/firmware-patch/apply-gear-fogdelay-doorstale-v1348-patch.py firmware
+      - name: "Apply v1349 (fog refill 6ms later + door-status 5s stale re-arm, json line-safe)"
+        run: python app/firmware-patch/apply-gear-fogdelay-doorstale-v1349-patch.py firmware
 
 
       - name: Install PlatformIO
@@ -163,7 +163,7 @@ jobs:
           PLATFORMIO_BUILD_FLAGS: -DGEAR_BOARD_ONLY=1
           # v13.4: gen_version.py takes FW_VERSION from this env var first,
           # else it falls back to git describe (dev-a0aa1ec-dirty) which breaks the version check.
-          FW_VERSION: v13.48
+          FW_VERSION: v13.49
         run: pio run -e waveshare-s3-can
 
       - name: Upload firmware images

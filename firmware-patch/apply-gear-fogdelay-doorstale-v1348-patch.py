@@ -247,7 +247,7 @@ def main():
 
     web_jobs.append((
         "web-json",
-        r"[ \t]*j \+= \(int\)tx_gate_get\(\);[^\n]*",
+        r'[ \t]*j \+= "\\"txg":";[^\n]*',
         "                j += \"\\\"txg\\\":\";        j += (int)tx_gate_get();      j += ',';   // [v13.47] 0 放行 1 白名单 2 静默 3 驱动\n"
         "                j += \"\\\"f3e3\\\":\";       j += (int)fog_e3_get();       j += ',';   // [v13.48] 车回的 0x3E3 前雾灯位\n"
         "                j += \"\\\"f3e2\\\":\";       j += (int)fog_e2_get();       j += ',';   // [v13.48] 车回的 0x3E2 后雾灯位",
