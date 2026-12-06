@@ -1228,19 +1228,28 @@ struct DashSettingsView: View {
     private var ffVerdictText: String {
         let blk  = client.int("fog_blk")
         let sent = client.int("fog_s")
+        let rx   = client.int("fog_rx")
+        let att  = client.int("fog_at")
+        // v2.36：失败码永远跟着一起显示，不再被结论盖住。
+        // v13.45 就是因为结论优先，「补发 0 帧」把真正的失败码遮掉了。
+        let why: String
+        switch blk {
+        case 4:  why = "没收到车 3E3"
+        case 5:  why = "补发被总线挡住"
+        case 11: why = "板子只读，点顶部切回"
+        case 12: why = "自动泊车占着发送"
+        case 13: why = "OTA 升级中"
+        default: why = ""
+        }
+        let tail = why.isEmpty ? "" : "（" + why + "）"
+        let head = "车发 3E3 \(rx) 帧 · 补 \(att) 帧成 \(sent) 帧"
         switch client.int("fog_v") {
-        case 1:  return "车认了，前后雾灯在闪"
-        case 2:  return "已跟发 \(sent) 帧，车回显没变（灯没亮）"
+        case 1:  return "车认了，前后雾灯在闪（补发 \(sent) 帧）"
+        case 2:  return head + " · 车回显没变" + tail
         default: break
         }
-        switch blk {
-        case 4:  return "没收到车的 3E3 帧（车睡了，或不在这个档）"
-        case 5:  return "发不出去（总线挡住）"
-        case 11: return "板子在只读模式，先点顶部「只读」切回正常"
-        case 12: return "自动泊车占着发送，等它退出"
-        case 13: return "OTA 升级中，暂时不能发"
-        default: return sent > 0 ? "已跟发 \(sent) 帧，跟着车的帧走" : "待命"
-        }
+        if rx > 0 || sent > 0 { return head + tail }
+        return why.isEmpty ? "待命" : why
     }
 
     @ViewBuilder
