@@ -38,8 +38,8 @@ struct DashSettingsView: View {
     @AppStorage("mx_fogrear_gap") private var mxFogRearGap = 2             // 后雾灯隔几秒
     @AppStorage("mx_frunk_hold") private var mxFrunkHold = true        // 主驾门把手长拉开前备箱
     @AppStorage("mx_frunk_sec") private var mxFrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
-    @AppStorage("mx_trunk_hold") private var mxTrunkHold = false       // 左后门把手长拉开后备箱
-    @AppStorage("mx_trunk_sec") private var mxTrunkSec = 15            // 长拉几秒 10/15/20
+    @AppStorage("mx_trunk_hold") private var mxTrunkHold = true        // 左后门把手长拉开后备箱
+    @AppStorage("mx_trunk_sec") private var mxTrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
 
     /// v2.15：座椅腰托按摩 / 远光快闪（固件 v13.12 起），板子状态为准，不持久化
     @State private var massageOn = false
@@ -299,6 +299,7 @@ struct DashSettingsView: View {
         }
         .onAppear {
             migrateFrunkHold231()
+            migrateTrunkHold240()
             hostField = client.host
             ssidField = wifi.ssid
             passField = wifi.pass
@@ -994,6 +995,15 @@ struct DashSettingsView: View {
         UserDefaults.standard.set(true, forKey: k)
     }
 
+    // v2.32：后备箱把手改成常开、默认 6 秒（老版本存的是关 / 15 秒）
+    private func migrateTrunkHold240() {
+        let k = "mx_cfg_v240"
+        guard !UserDefaults.standard.bool(forKey: k) else { return }
+        UserDefaults.standard.set(true, forKey: "mx_trunk_hold")
+        UserDefaults.standard.set(6, forKey: "mx_trunk_sec")
+        UserDefaults.standard.set(true, forKey: k)
+    }
+
     private var mxCfg: String {
         return [
             "tf=\(mxTurnFirst ? 1 : 0)",
@@ -1070,6 +1080,34 @@ struct DashSettingsView: View {
 
             Divider().background(theme.borderColor)
 
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("开后备箱")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(theme.textColor)
+                    Spacer()
+                    Button {
+                        client.send("trunk", nil)
+                    } label: {
+                        Text(client.bool("tr_act") ? "停止" : "打开")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 7)
+                                .fill(client.bool("tr_act") ? Color.orange : Color.accentColor))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("点一下就开，发 0x3B3 后备箱请求，车自己弹开。左后门把手按住 6 秒也会开。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+                trReadRow
+            }
+
+            Divider().background(theme.borderColor)
+
             mxToggle("急刹爆闪", "车速骤降就闪双闪，闪够时间自己停", $mxBrakeFlash)
             if mxBrakeFlash {
                 mxSecRow("闪几秒", [5, 6, 7, 10], $mxBrakeSec, "秒")
@@ -1106,9 +1144,9 @@ struct DashSettingsView: View {
 
             Divider().background(theme.borderColor)
 
-            mxToggle("左后门把手长拉开后备箱", "同上，左后门把手管后备箱", $mxTrunkHold)
+            mxToggle("左后门把手长拉开后备箱", "左后门把手拉住不放，够时间就开后备箱", $mxTrunkHold)
             if mxTrunkHold {
-                mxSecRow("拉多久", [10, 15, 20], $mxTrunkSec, "秒")
+                mxSecRow("拉多久", [4, 6, 8, 10], $mxTrunkSec, "秒")
             }
         }
     }
@@ -1203,6 +1241,45 @@ struct DashSettingsView: View {
                 Text("已发 \(client.int("fr_tx")) 帧 · 前备箱：\(frLatchText)" +
                      (frBlockText.isEmpty ? "" : " · \(frBlockText)") +
                      " · 成功 \(client.int("fr_cnt")) 次")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
+    }
+
+    /// [v2.32] 开后备箱回执
+    private var trLatchText: String {
+        switch client.int("tr_latch") {
+        case 1: return "已弹开"
+        case 2: return "关着"
+        case 3: return "正在关"
+        case 4: return "正在开"
+        case 5: return "半开"
+        case 0, 7, 8: return "未知"
+        default: return "未知"
+        }
+    }
+
+    private var trBlockText: String {
+        switch client.int("tr_bb") {
+        case 3: return "没反应（车没理会）"
+        case 4: return "底片还没抓到"
+        case 6: return "发送被挡"
+        case 7: return "关不掉"
+        default: return ""
+        }
+    }
+
+    @ViewBuilder
+    private var trReadRow: some View {
+        if client.reachable && client.status["tr_act"] != nil {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(client.bool("tr_act") ? "正在喊话…" : "待命")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(client.bool("tr_act") ? .orange : theme.text3Color)
+                Text("已发 \(client.int("tr_tx")) 帧 · 后备箱：\(trLatchText)" +
+                     (trBlockText.isEmpty ? "" : " · \(trBlockText)") +
+                     " · 成功 \(client.int("tr_cnt")) 次")
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
             }
