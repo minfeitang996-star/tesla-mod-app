@@ -46,6 +46,7 @@ struct DashSettingsView: View {
     /// v2.19：拨杆触发自动补闪（固件 v13.18），板子状态为准
     @State private var stalkAuto = true
     @State private var stalkLong = 20
+    @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
 
     @Environment(\.dismiss) private var dismiss
 
@@ -73,6 +74,7 @@ struct DashSettingsView: View {
     private var flashTaps: Int { client.int("flash_taps") }
     private var flashMode: Int { client.int("flash_mode") }
     private var flashSrc: Int { client.int("flash_src") }
+    private var flashRateBoard: Int { client.int("flash_rate") }
     // v2.20：座椅按摩按键节奏实况（固件 v13.19 起，缺字段回 -1）
     private var mmDir: Int { client.int("mm_dir") }
     private var mmTap: Int { client.int("mm_tap") }
@@ -327,6 +329,7 @@ struct DashSettingsView: View {
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
+        .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
         .onChange(of: mxCfg) { _ in pushMultiCfg() }
     }
 
@@ -865,6 +868,23 @@ struct DashSettingsView: View {
                 flashButton(10000, "10 秒")
             }
 
+            HStack(alignment: .firstTextBaseline) {
+                Text("点射节奏")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Spacer(minLength: 6)
+                Text("舒缓 / 标准 / 快速 / 极速")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+
+            HStack(spacing: 8) {
+                flashRateButton(0, "舒缓")
+                flashRateButton(1, "标准")
+                flashRateButton(2, "快速")
+                flashRateButton(3, "极速")
+            }
+
             Divider().background(theme.borderColor)
 
             Toggle(isOn: $stalkAuto) {
@@ -926,11 +946,30 @@ struct DashSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text("按摩（v13.21 起）：先把按摩关掉、用手把上/下/内/外各按一次，板子记住你按的那一帧 8 字节；开按摩后原样复读它 —— 按住 0.8 秒期间每 100ms 复读一次，松 0.35 秒复读原车静止帧；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：每 330ms 补一下（一下 PULL、120ms 松手），3 秒约 9 下、5 秒约 15 下。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
+            Text("按摩（v13.21 起）：先把按摩关掉、用手把上/下/内/外各按一次，板子记住你按的那一帧 8 字节；开按摩后原样复读它 —— 按住 0.8 秒期间每 100ms 复读一次，松 0.35 秒复读原车静止帧；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：点射节奏分舒缓/标准/快速/极速四档（板子掉电记住），一下 PULL、亮段后松手，点动交替不常灌。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func flashRateButton(_ rate: Int, _ title: String) -> some View {
+        let on = flashRate == rate
+        return Button {
+            guard flashRate != rate else { return }
+            flashRate = rate
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func flashButton(_ ms: Int, _ title: String) -> some View {
@@ -980,6 +1019,8 @@ struct DashSettingsView: View {
         let len = client.int("stalk_long")
         if stalkAuto != on { stalkAuto = on }
         if len == 20 || len == 25, stalkLong != len { stalkLong = len }
+        let fr = client.int("flash_rate")
+        if fr >= 0 && fr <= 3, flashRate != fr { flashRate = fr }
     }
 
     // MARK: - 多功能（对标盒子）
@@ -1015,7 +1056,8 @@ struct DashSettingsView: View {
             "rf=\(mxFogRearBlink ? 1 : 0)", "rg=\(mxFogRearGap)",
             "fh=\(mxFrunkHold ? 1 : 0)", "fs=\(mxFrunkSec)",
             "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)",
-            "rv=\(mxReverseHz ? 1 : 0)", "rs=\(mxReverseSec)"        // [v2.29]
+            "rv=\(mxReverseHz ? 1 : 0)", "rs=\(mxReverseSec)",        // [v2.29]
+            "hr=\(flashRate)"                                         // [v2.40] 远光点射节奏档
         ].joined(separator: ",")
     }
 
