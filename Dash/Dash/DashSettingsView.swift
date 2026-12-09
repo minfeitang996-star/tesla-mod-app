@@ -976,24 +976,6 @@ struct DashSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private func fogRateButton(_ rate: Int, _ title: String, _ binding: Binding<Int>) -> some View {
-        let on = binding.wrappedValue == rate
-        return Button {
-            guard binding.wrappedValue != rate else { return }
-            binding.wrappedValue = rate
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .foregroundColor(on ? theme.blueColor : theme.text2Color)
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-    }
 
     private func flashButton(_ ms: Int, _ title: String) -> some View {
         Button {
@@ -1204,21 +1186,7 @@ struct DashSettingsView: View {
 
             mxToggle("前雾灯间隔闪", "大雾天用：前后雾灯一起，亮灭亮灭一直循环", $mxFogFrontBlink)
             if mxFogFrontBlink {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("闪烁节奏")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Spacer(minLength: 6)
-                    Text("舒缓 / 标准 / 快速 / 极速")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-                HStack(spacing: 8) {
-                    fogRateButton(0, "舒缓", $ffRate)
-                    fogRateButton(1, "标准", $ffRate)
-                    fogRateButton(2, "快速", $ffRate)
-                    fogRateButton(3, "极速", $ffRate)
-                }
+                FogRateRow(theme: theme, rate: $ffRate)
             }
             ffReadRow
 
@@ -1226,21 +1194,7 @@ struct DashSettingsView: View {
 
             mxToggle("后雾灯间隔闪", "雨雾天提醒后车，节奏独立于前雾", $mxFogRearBlink)
             if mxFogRearBlink {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("闪烁节奏")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Spacer(minLength: 6)
-                    Text("舒缓 / 标准 / 快速 / 极速")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-                HStack(spacing: 8) {
-                    fogRateButton(0, "舒缓", $rfRate)
-                    fogRateButton(1, "标准", $rfRate)
-                    fogRateButton(2, "快速", $rfRate)
-                    fogRateButton(3, "极速", $rfRate)
-                }
+                FogRateRow(theme: theme, rate: $rfRate)
             }
 
             Divider().background(theme.borderColor)
@@ -1958,5 +1912,51 @@ struct FirmwarePicker: UIViewControllerRepresentable {
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {}
+    }
+}
+
+// MARK: - 雾灯四档节奏行（v2.43）
+
+/// 前/后雾灯间隔闪的四档节奏选择行。抽成独立子视图，把按钮修饰链隔离在子视图内部，
+/// 不参与设置页 body 的泛型组合，避免巨型 TupleView 元数据在旧版系统上解码栈溢出。
+struct FogRateRow: View {
+    let theme: DashTheme
+    @Binding var rate: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("闪烁节奏")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.textColor)
+            Spacer(minLength: 6)
+            Text("舒缓 / 标准 / 快速 / 极速")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+        }
+        HStack(spacing: 8) {
+            rateButton(0, "舒缓")
+            rateButton(1, "标准")
+            rateButton(2, "快速")
+            rateButton(3, "极速")
+        }
+    }
+
+    private func rateButton(_ v: Int, _ title: String) -> some View {
+        let on = rate == v
+        return Button {
+            guard rate != v else { return }
+            rate = v
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
 }
