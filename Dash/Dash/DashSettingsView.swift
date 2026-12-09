@@ -47,6 +47,7 @@ struct DashSettingsView: View {
     @State private var stalkAuto = true
     @State private var stalkLong = 20
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
+    @State private var fogRate = 1   // [v2.41] 雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
 
     @Environment(\.dismiss) private var dismiss
 
@@ -330,6 +331,7 @@ struct DashSettingsView: View {
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
         .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
+        .onChange(of: fogRate) { _ in client.send("fog_rate", fogRate) }
         .onChange(of: mxCfg) { _ in pushMultiCfg() }
     }
 
@@ -972,6 +974,25 @@ struct DashSettingsView: View {
         .buttonStyle(.plain)
     }
 
+    private func fogRateButton(_ rate: Int, _ title: String) -> some View {
+        let on = fogRate == rate
+        return Button {
+            guard fogRate != rate else { return }
+            fogRate = rate
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.blueColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func flashButton(_ ms: Int, _ title: String) -> some View {
         Button {
             client.send("flash", ms)
@@ -1021,6 +1042,8 @@ struct DashSettingsView: View {
         if len == 20 || len == 25, stalkLong != len { stalkLong = len }
         let fr = client.int("flash_rate")
         if fr >= 0 && fr <= 3, flashRate != fr { flashRate = fr }
+        let fgr = client.int("fog_rate")
+        if fgr >= 0 && fgr <= 3, fogRate != fgr { fogRate = fgr }
     }
 
     // MARK: - 多功能（对标盒子）
@@ -1057,7 +1080,8 @@ struct DashSettingsView: View {
             "fh=\(mxFrunkHold ? 1 : 0)", "fs=\(mxFrunkSec)",
             "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)",
             "rv=\(mxReverseHz ? 1 : 0)", "rs=\(mxReverseSec)",        // [v2.29]
-            "hr=\(flashRate)"                                         // [v2.40] 远光点射节奏档
+            "hr=\(flashRate)",                                        // [v2.40] 远光点射节奏档
+            "fr=\(fogRate)"                                           // [v2.41] 雾灯间隔闪节奏档
         ].joined(separator: ",")
     }
 
@@ -1175,7 +1199,21 @@ struct DashSettingsView: View {
 
             mxToggle("前雾灯间隔闪", "大雾天用：前后雾灯一起，亮灭亮灭一直循环", $mxFogFrontBlink)
             if mxFogFrontBlink {
-                mxSecRow("一亮一灭几秒", [1, 2, 3, 5], $mxFogFrontGap, "秒")
+                HStack(alignment: .firstTextBaseline) {
+                    Text("闪烁节奏")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("舒缓 / 标准 / 快速 / 极速")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 8) {
+                    fogRateButton(0, "舒缓")
+                    fogRateButton(1, "标准")
+                    fogRateButton(2, "快速")
+                    fogRateButton(3, "极速")
+                }
             }
             ffReadRow
 
@@ -1183,7 +1221,9 @@ struct DashSettingsView: View {
 
             mxToggle("后雾灯间隔闪", "和前面那盏同步，雨雾天提醒后车", $mxFogRearBlink)
             if mxFogRearBlink {
-                mxSecRow("一亮一灭几秒", [1, 2, 3, 5], $mxFogRearGap, "秒")
+                Text("节奏与前雾灯同步，在上面选")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
             }
 
             Divider().background(theme.borderColor)
