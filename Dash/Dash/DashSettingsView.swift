@@ -47,7 +47,8 @@ struct DashSettingsView: View {
     @State private var stalkAuto = true
     @State private var stalkLong = 20
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
-    @State private var fogRate = 1   // [v2.41] 雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
+    @State private var ffRate = 1   // [v2.42] 前雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
+    @State private var rfRate = 1   // [v2.42] 后雾灯间隔闪节奏档（独立）
 
     @Environment(\.dismiss) private var dismiss
 
@@ -331,7 +332,8 @@ struct DashSettingsView: View {
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
         .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
-        .onChange(of: fogRate) { _ in client.send("fog_rate", fogRate) }
+        .onChange(of: ffRate) { _ in client.send("fog_rate_f", ffRate) }
+        .onChange(of: rfRate) { _ in client.send("fog_rate_r", rfRate) }
         .onChange(of: mxCfg) { _ in pushMultiCfg() }
     }
 
@@ -974,11 +976,11 @@ struct DashSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private func fogRateButton(_ rate: Int, _ title: String) -> some View {
-        let on = fogRate == rate
+    private func fogRateButton(_ rate: Int, _ title: String, _ binding: Binding<Int>) -> some View {
+        let on = binding.wrappedValue == rate
         return Button {
-            guard fogRate != rate else { return }
-            fogRate = rate
+            guard binding.wrappedValue != rate else { return }
+            binding.wrappedValue = rate
         } label: {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
@@ -1042,8 +1044,10 @@ struct DashSettingsView: View {
         if len == 20 || len == 25, stalkLong != len { stalkLong = len }
         let fr = client.int("flash_rate")
         if fr >= 0 && fr <= 3, flashRate != fr { flashRate = fr }
-        let fgr = client.int("fog_rate")
-        if fgr >= 0 && fgr <= 3, fogRate != fgr { fogRate = fgr }
+        let ffr = client.int("fog_rate_f")
+        if ffr >= 0 && ffr <= 3, ffRate != ffr { ffRate = ffr }
+        let frr = client.int("fog_rate_r")
+        if frr >= 0 && frr <= 3, rfRate != frr { rfRate = frr }
     }
 
     // MARK: - 多功能（对标盒子）
@@ -1081,7 +1085,8 @@ struct DashSettingsView: View {
             "th=\(mxTrunkHold ? 1 : 0)", "ts=\(mxTrunkSec)",
             "rv=\(mxReverseHz ? 1 : 0)", "rs=\(mxReverseSec)",        // [v2.29]
             "hr=\(flashRate)",                                        // [v2.40] 远光点射节奏档
-            "fr=\(fogRate)"                                           // [v2.41] 雾灯间隔闪节奏档
+            "frf=\(ffRate)",                                          // [v2.42] 前雾节奏档
+            "frr=\(rfRate)"                                           // [v2.42] 后雾节奏档
         ].joined(separator: ",")
     }
 
@@ -1209,21 +1214,33 @@ struct DashSettingsView: View {
                         .foregroundColor(theme.text3Color)
                 }
                 HStack(spacing: 8) {
-                    fogRateButton(0, "舒缓")
-                    fogRateButton(1, "标准")
-                    fogRateButton(2, "快速")
-                    fogRateButton(3, "极速")
+                    fogRateButton(0, "舒缓", $ffRate)
+                    fogRateButton(1, "标准", $ffRate)
+                    fogRateButton(2, "快速", $ffRate)
+                    fogRateButton(3, "极速", $ffRate)
                 }
             }
             ffReadRow
 
             Divider().background(theme.borderColor)
 
-            mxToggle("后雾灯间隔闪", "和前面那盏同步，雨雾天提醒后车", $mxFogRearBlink)
+            mxToggle("后雾灯间隔闪", "雨雾天提醒后车，节奏独立于前雾", $mxFogRearBlink)
             if mxFogRearBlink {
-                Text("节奏与前雾灯同步，在上面选")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("闪烁节奏")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("舒缓 / 标准 / 快速 / 极速")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 8) {
+                    fogRateButton(0, "舒缓", $rfRate)
+                    fogRateButton(1, "标准", $rfRate)
+                    fogRateButton(2, "快速", $rfRate)
+                    fogRateButton(3, "极速", $rfRate)
+                }
             }
 
             Divider().background(theme.borderColor)
