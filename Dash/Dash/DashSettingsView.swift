@@ -41,11 +41,6 @@ struct DashSettingsView: View {
     @AppStorage("mx_trunk_hold") private var mxTrunkHold = true        // 左后门把手长拉开后备箱
     @AppStorage("mx_trunk_sec") private var mxTrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
 
-    /// v2.15：座椅腰托按摩 / 远光快闪（固件 v13.12 起），板子状态为准，不持久化
-    @State private var massageOn = false
-    /// v2.19：拨杆触发自动补闪（固件 v13.18），板子状态为准
-    @State private var stalkAuto = true
-    @State private var stalkLong = 20
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
     @State private var ffRate = 1   // [v2.42] 前雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
     @State private var rfRate = 1   // [v2.42] 后雾灯间隔闪节奏档（独立）
@@ -70,154 +65,6 @@ struct DashSettingsView: View {
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private var active: Bool { client.int("op_mode") == 1 }
 
-    // v2.17：远光注入实况（固件 v13.16 起；老固件缺字段时回退“—”）
-    private var flashReady: Bool { client.status["flash_ready"] != nil && client.bool("flash_ready") }
-    private var flashTx: Int { client.int("flash_tx") }
-    private var flashBlock: Int { client.int("flash_block") }
-    private var flashCap: Int { client.int("flash_cap") }
-    private var flashAge: Int { client.int("flash_age") }
-    // v2.18：点射实况（固件 v13.17 起，缺字段回 -1）
-    private var flashTaps: Int { client.int("flash_taps") }
-    private var flashMode: Int { client.int("flash_mode") }
-    private var flashSrc: Int { client.int("flash_src") }
-    private var flashRateBoard: Int { client.int("flash_rate") }
-    // v2.20：座椅按摩按键节奏实况（固件 v13.19 起，缺字段回 -1）
-    private var mmDir: Int { client.int("mm_dir") }
-    private var mmTap: Int { client.int("mm_tap") }
-    private var mmGroup: Int { client.int("mm_group") }
-    private var mmFrames: Int { client.int("mm_frames") }
-    private var mmTaps: Int { client.int("mm_taps") }
-    private var mmBlock: Int { client.int("mm_block") }
-    private var mmLeft: Int { client.int("mm_left") }
-    // v2.21：腰托通道诊断（固件 v13.20 起，缺字段回 -1）
-    private var mmB3: Int { client.int("mm_b3") }
-    private var mmSw: Int { client.int("mm_sw") }
-    private var mmSwB3: Int { client.int("mm_sw_b3") }
-    private var mmSwAge: Int { client.int("mm_sw_age") }
-    // v2.22：学会人手真帧的程度（固件 v13.21 起）
-    private var mmLearn: Int { client.int("mm_learn") }
-    private var mmLearnCnt: Int { client.int("mm_learn_cnt") }
-    private var mmLearnHex: String { client.string("mm_learn_hex") ?? "" }
-    // v2.23：双击触发（固件 v13.22 起）
-    private var mtOn: Int { client.int("mt_on") }
-    private var mtStage: Int { client.int("mt_stage") }
-    private var mtCnt: Int { client.int("mt_cnt") }
-    // v2.24：双击节奏两档（固件 v13.23 起）1=快 2=慢 3=标准 0=没触发过
-    private var mtMode: Int { client.int("mt_mode") }
-    private var mtFrames: Int { client.int("mt_frames") }
-
-    private var mmDirName: String {
-        switch mmDir {
-        case 0: return "下"
-        case 1: return "上"
-        case 2: return "内"
-        case 3: return "外"
-        default: return "—"
-        }
-    }
-
-    /// 板子实际在按第几下（1…3）
-    private var mmTapNo: Int { min(max(mmTap, 0) + 1, 3) }
-
-    private var mmLeftText: String {
-        guard mmLeft >= 0 else { return "—" }
-        return String(format: "%02d:%02d", mmLeft / 60, mmLeft % 60)
-    }
-
-    private var mmBlockText: String {
-        switch mmBlock {
-        case 0: return ""
-        case 1: return "还没收到 0x3C2 mux0，腰托模板没建起来"
-        case 2: return "被闸门拦住（仅监听 / 驻车 / 升级中）"
-        case 3: return "帧没发出去（发送失败）"
-        default: return ""
-        }
-    }
-
-    private func mmPair(_ v: Int, _ shift: Int) -> String {
-        switch (v >> shift) & 3 {
-        case 2: return "按"
-        case 1: return "松"
-        case 0: return "—"
-        default: return "?"
-        }
-    }
-
-    /// 原车 0x3C2 mux0 的 byte3 腰托四位（静止应该是 0x55 = 四格全松）
-    private var mmB3Text: String {
-        guard mmB3 >= 0 else { return "板子还没回这个字段" }
-        let hex = String(format: "0x%02X", mmB3)
-        return "\(hex)（下\(mmPair(mmB3, 0)) 上\(mmPair(mmB3, 2)) 内\(mmPair(mmB3, 4)) 外\(mmPair(mmB3, 6))）"
-    }
-
-    private var mmSwText: String {
-        guard mmSw >= 0 else { return "板子还没回这个字段" }
-        if mmSw == 0 {
-            return "变化 0 次 —— 关掉按摩、手按腰托键 2 秒，这行不涨就说明腰托开关不在 CAN 上"
-        }
-        let hex = String(format: "0x%02X", mmSwB3)
-        let ago = mmSwAge >= 0 ? "\(mmSwAge / 1000) 秒前" : "—"
-        return "变化 \(mmSw) 次 · 最后 \(hex) · \(ago)"
-    }
-
-    /// 四个方向学会没有：位0=下 位1=上 位2=内 位3=外
-    private var mmLearnText: String {
-        guard mmLearn >= 0 else { return "板子还没回这个字段" }
-        let names = ["下", "上", "内", "外"]
-        var parts: [String] = []
-        for i in 0..<4 {
-            let ok = (mmLearn & (1 << i)) != 0
-            parts.append("\(names[i])\(ok ? "✓" : "✗")")
-        }
-        if mmLearn == 0 {
-            return "还没学会 —— 关掉按摩，用手把上、下、内、外各按一次"
-        }
-        return parts.joined(separator: " ")
-    }
-
-    private var mtStageName: String {
-        switch mtStage {
-        case 1: return "第一下按住"
-        case 2: return "两下之间松开"
-        case 3: return "第二下按住"
-        case 4: return "收手等座椅接手"
-        default: return "待机"
-        }
-    }
-
-    private var mtModeName: String {
-        switch mtMode {
-        case 1: return "快双击 150/150"
-        case 2: return "慢双击 500/500"
-        case 3: return "标准 180/140"
-        default: return "没触发过"
-        }
-    }
-
-    private var mmDtapText: String {
-        if mtOn == 1 { return "正在替你连按「内」（\(mtModeName)）：\(mtStageName)" }
-        if mtCnt > 0 { return "已触发 \(mtCnt) 次（最后一次 \(mtModeName)，发了 \(max(mtFrames, 0)) 帧）—— 座椅动了就说明这一档对" }
-        return "点一下 = 板子替你往「内」连按两下，叫座椅自己开始按摩"
-    }
-
-    private var flashStatusText: String {
-        switch flashBlock {
-        case 0:
-            if flashTaps > 0 {
-                let by = flashSrc == 1 ? "拨杆触发 · " : ""
-                return "\(by)补拨 \(flashTaps) 下 · 发 \(flashTx) 帧"
-            }
-            return flashTx > 0 ? "已发送 \(flashTx) 帧" : "待触发"
-        case 1: return "板子仅监听，没发出去"
-        case 2: return "驻车拦截，没发出去"
-        case 3: return "车辆升级中，没发出去"
-        case 4: return "没抓到 249 模板"
-        case 5: return "模板已过期"
-        case 6: return "发送失败"
-        case 7: return "上电静默期拦截"
-        default: return "—"
-        }
-    }
     private var appVersion: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.8"
     }
@@ -332,13 +179,9 @@ struct DashSettingsView: View {
         .onChange(of: nagOn) { _ in syncNag() }
         .onChange(of: nagMode) { _ in syncNag() }
         .onChange(of: nagInt) { _ in syncNag() }
-        .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
         .onChange(of: m4On) { _ in client.send("mm4", m4On) }
         .onChange(of: m4Time) { _ in client.send("mm4_time", m4Time) }
         .onChange(of: m4Rate) { _ in client.send("mm4_rate", m4Rate) }
-        .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
-        .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
-        .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
         .onChange(of: ffRate) { _ in client.send("fog_rate_f", ffRate) }
         .onChange(of: rfRate) { _ in client.send("fog_rate_r", rfRate) }
         .onChange(of: mxCfg) { _ in pushMultiCfg() }
@@ -746,287 +589,17 @@ struct DashSettingsView: View {
         if nagInt != i, i >= 1, i <= 3 { nagInt = i }
     }
 
-    // MARK: - 灯光 / 座椅（v2.15，固件 v13.12）
+    // MARK: - 座椅按摩
 
-
-    private func mtapButton(_ mode: Int, _ title: String) -> some View {
-        Button {
-            client.send("mtap", mode)
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: "hand.tap.fill")
-                    .font(.system(size: 14))
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(mtapModeTitle(mode))
-                    .font(.system(size: 9))
-                    .opacity(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .background((mtMode == mode ? theme.accentColor.opacity(0.30) : theme.accentColor.opacity(0.12)))
-            .foregroundColor(theme.accentColor)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func mtapModeTitle(_ m: Int) -> String {
-        switch m {
-        case 1: return "按150 / 松150"
-        case 2: return "按500 / 松500"
-        default: return "按180 / 松140"
-        }
-    }
 
     private var mmCard: some View {
-        card("灯光 / 座椅（测试）") {
-            // [v2.44] 按摩 v2：0x4F3 直连座椅通道（整行抽成独立子视图，压低设置页父 body 泛型树深度，避免 Demangle 栈溢出闪退）
+        card("座椅按摩") {
             M4MassageRow(theme: theme, m4On: $m4On, m4Time: $m4Time, m4Rate: $m4Rate)
-
-            Divider().background(theme.borderColor)
-
-            Toggle(isOn: $massageOn) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("座椅腰托按摩（备用）")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Text("备用：老式循环按 20 分钟（上 → 下 → 内 → 外一组 3 下）。正常不用它，用下面那个「连按两下」按钮")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-            }
-            .tint(theme.accentColor)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill((massageOn && mmBlock == 0) ? theme.accentColor : theme.yellow)
-                    .frame(width: 6, height: 6)
-                Text(massageOn ? "正在按：\(mmDirName) · 本组第 \(mmTapNo) 下 · 剩 \(mmLeftText)"
-                               : "按摩没开")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-            }
-
-            if massageOn || mmFrames > 0 {
-                Text("已按 \(max(mmTaps, 0)) 下 · 已发 \(max(mmFrames, 0)) 帧 3C2 · 完成 \(max(mmGroup, 0)) 组")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if !mmBlockText.isEmpty {
-                Text(mmBlockText)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.yellow)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            // v2.21 腰托通道诊断：直接看原车这一字节有没有被人手按出变化
-            VStack(alignment: .leading, spacing: 3) {
-                Text("腰托通道诊断")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.textColor)
-                Text("原车腰托位 \(mmB3Text)")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(mmSwText)
-                    .font(.system(size: 11))
-                    .foregroundColor(mmSw > 0 ? theme.accentColor : theme.text3Color)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("学会：\(mmLearnText)")
-                    .font(.system(size: 11))
-                    .foregroundColor(mmLearn > 0 ? theme.accentColor : theme.text3Color)
-                    .fixedSize(horizontal: false, vertical: true)
-                if mmLearn > 0 && !mmLearnHex.isEmpty {
-                    Text("最近学会帧 \(mmLearnHex)")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundColor(theme.text3Color)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            // v2.24：双击节奏三档，现场挑一档能叫动座椅的
-            Text("三档各试一次：哪个按钮能让座椅动，以后就固定用哪档")
-                .font(.system(size: 11))
-                .foregroundColor(theme.text3Color)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 8) {
-                mtapButton(1, "快 150")
-                mtapButton(2, "慢 500")
-                mtapButton(3, "标准")
-            }
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(mtOn == 1 ? theme.accentColor : theme.text3Color)
-                    .frame(width: 6, height: 6)
-                Text(mmDtapText)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-            }
-
-            Divider().background(theme.borderColor)
-
-            Text("远光快闪")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(theme.textColor)
-
-            HStack(spacing: 8) {
-                flashButton(3000, "3 秒")
-                flashButton(5000, "5 秒")
-                flashButton(10000, "10 秒")
-            }
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("点射节奏")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.textColor)
-                Spacer(minLength: 6)
-                Text("舒缓 / 标准 / 快速 / 极速")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-            }
-
-            HStack(spacing: 8) {
-                flashRateButton(0, "舒缓")
-                flashRateButton(1, "标准")
-                flashRateButton(2, "快速")
-                flashRateButton(3, "极速")
-            }
-
-            Divider().background(theme.borderColor)
-
-            Toggle(isOn: $stalkAuto) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("拨杆一拉自动补闪")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Text("往上抬一下杆 → 补 5 下；600ms 内连抬两下 → 长闪")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-            }
-            .tint(theme.accentColor)
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("双拨长闪")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.textColor)
-                Spacer(minLength: 6)
-                Text("连抬两下按这个时长闪")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-            }
-
-            HStack(spacing: 8) {
-                stalkLongButton(20)
-                stalkLongButton(25)
-            }
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(flashReady ? theme.accentColor : theme.yellow)
-                    .frame(width: 6, height: 6)
-                Text(flashReady ? "249 模板就绪" : "249 模板未就绪")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                Spacer(minLength: 6)
-                Text(flashStatusText)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-            }
-
-            if flashTaps >= 0 && (flashTaps > 0 || flashTx > 0) {
-                Text(flashMode == 1 ? "counter 跟随原车 +1（没抢帧）" : "counter 自走（原车 600ms 没来）")
-                    .font(.system(size: 11))
-                    .foregroundColor(flashMode == 1 ? theme.accentColor : theme.yellow)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if flashCap > 0 {
-                Text("已捕获 \(flashCap) 帧 249 · 上次 \(flashAge) ms 前")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("还没收到过 249 拨杆帧（捕获为 0）")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.yellow)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Text("按摩（v13.21 起）：先把按摩关掉、用手把上/下/内/外各按一次，板子记住你按的那一帧 8 字节；开按摩后原样复读它 —— 按住 0.8 秒期间每 100ms 复读一次，松 0.35 秒复读原车静止帧；一组 3 下，换方向停 2 秒，上→下→内→外循环，20 分钟自动停。\n按钮：点射节奏分舒缓/标准/快速/极速四档（板子掉电记住），一下 PULL、亮段后松手，点动交替不常灌。拨杆：抬一下补 5 下，600ms 内连抬两下走长闪。")
-                .font(.system(size: 11))
-                .foregroundColor(theme.text3Color)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func flashRateButton(_ rate: Int, _ title: String) -> some View {
-        let on = flashRate == rate
-        return Button {
-            guard flashRate != rate else { return }
-            flashRate = rate
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .foregroundColor(on ? theme.blueColor : theme.text2Color)
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-
-    private func flashButton(_ ms: Int, _ title: String) -> some View {
-        Button {
-            client.send("flash", ms)
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(theme.blueColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 11))
-                .foregroundColor(theme.blueColor)
-                .overlay(RoundedRectangle(cornerRadius: 11).stroke(theme.blueColor, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func stalkLongButton(_ sec: Int) -> some View {
-        let on = stalkLong == sec
-        return Button {
-            guard stalkLong != sec else { return }
-            stalkLong = sec
-        } label: {
-            Text("\(sec) 秒")
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background((on ? theme.blueColor : theme.card2Color).opacity(on ? 0.18 : 1),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .foregroundColor(on ? theme.blueColor : theme.text2Color)
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// 板子有 massage_on 字段就回读，没有就保持默认关
+    /// 回读 0x4F3 按摩开关 / 时长 / 节奏（老固件缺字段就不动）
     private func adoptMmFromBoard() {
-        guard client.status["massage_on"] != nil else { return }
-        massageOn = client.bool("massage_on")
         if client.status["m4_on"] != nil {
             m4On = client.bool("m4_on")
         }
@@ -1040,15 +613,8 @@ struct DashSettingsView: View {
         }
     }
 
-    /// v2.19：拨杆触发设置回读（老固件没有这几个字段就不动）
+    /// 回读前后雾灯节奏档（老固件缺字段就不动）
     private func adoptStalkFromBoard() {
-        guard client.status["stalk_auto"] != nil else { return }
-        let on = client.bool("stalk_auto")
-        let len = client.int("stalk_long")
-        if stalkAuto != on { stalkAuto = on }
-        if len == 20 || len == 25, stalkLong != len { stalkLong = len }
-        let fr = client.int("flash_rate")
-        if fr >= 0 && fr <= 3, flashRate != fr { flashRate = fr }
         let ffr = client.int("fog_rate_f")
         if ffr >= 0 && ffr <= 3, ffRate != ffr { ffRate = ffr }
         let frr = client.int("fog_rate_r")
@@ -1193,6 +759,7 @@ struct DashSettingsView: View {
             Divider().background(theme.borderColor)
 
             mxToggle("AP 下远光常亮", "AP 激活时上推拨杆，远光长亮不用一直按住", $mxHighBeamOn)
+            apHbReadRow
 
             Divider().background(theme.borderColor)
 
@@ -1521,6 +1088,52 @@ struct DashSettingsView: View {
             }
         } else if client.reachable {
             Text("固件还是老版本，刷 v13.34 起才认这个开关")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+        }
+    }
+
+    private var apHbBlockText: String {
+        switch client.int("flash_block") {
+        case 0: return ""
+        case 1: return "仅监听未发送"
+        case 2: return "自动泊车拦截"
+        case 3: return "升级中拦截"
+        case 4: return "没抓到 249 模板"
+        case 5: return "模板已过期"
+        case 6: return "帧发送失败"
+        case 7: return "上电静默期拦截"
+        default: return "闸门 \(client.int("flash_block"))"
+        }
+    }
+
+    @ViewBuilder
+    private var apHbReadRow: some View {
+        if client.reachable && client.status["hp"] != nil {
+            let active = client.bool("ap_active")
+            let armed = client.bool("hp")
+            let latched = client.bool("ap_hb")
+            let block = client.int("flash_block")
+            let tx = client.int("flash_tx")
+            let ready = client.bool("flash_ready")
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(latched ? theme.accentColor : theme.text3Color)
+                        .frame(width: 6, height: 6)
+                    Text(latched ? "远光锁存中 · 已发 \(tx) 帧"
+                         : (active ? "AP 中 · 上推拨杆锁远光" : "AP 未激活"))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(theme.text2Color)
+                    Spacer()
+                }
+                Text("开关\(armed ? "已到板" : "未到板") · 模板\(ready ? "就绪" : "未抓到")\(block != 0 ? " · \(apHbBlockText)" : "")")
+                    .font(.system(size: 10))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else if client.reachable {
+            Text("固件版本旧，刷 v14.04 起才支持 AP 远光")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
         }
