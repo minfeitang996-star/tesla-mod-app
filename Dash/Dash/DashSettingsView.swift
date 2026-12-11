@@ -779,35 +779,8 @@ struct DashSettingsView: View {
 
     private var mmCard: some View {
         card("灯光 / 座椅（测试）") {
-            // [v2.44] 按摩 v2：0x4F3 直连座椅通道
-            Toggle(isOn: $m4On) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("座椅按摩")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Text("0x4F3 座椅通道直控；选档后板子按约 100ms 续发，关掉即发停止帧")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-            }
-            .tint(theme.accentColor)
-
-            HStack(spacing: 8) {
-                m4ModeButton(1, "一档")
-                m4ModeButton(2, "二档")
-                m4ModeButton(3, "三档")
-                m4ModeButton(4, "四档")
-            }
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(m4On ? theme.accentColor : theme.text3Color)
-                    .frame(width: 6, height: 6)
-                Text(m4On ? "按摩中 · 第 \(m4Mode) 档" : "按摩关")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                Spacer(minLength: 4)
-            }
+            // [v2.44] 按摩 v2：0x4F3 直连座椅通道（整行抽成独立子视图，压低设置页父 body 泛型树深度，避免 Demangle 栈溢出闪退）
+            M4MassageRow(theme: theme, m4On: $m4On, m4Mode: $m4Mode)
 
             Divider().background(theme.borderColor)
 
@@ -992,25 +965,6 @@ struct DashSettingsView: View {
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func m4ModeButton(_ mode: Int, _ title: String) -> some View {
-        let on = m4Mode == mode
-        return Button {
-            m4Mode = mode
-            if !m4On { m4On = true }
-        } label: {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .foregroundColor(on ? theme.accentColor : theme.text2Color)
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
     }
 
     private func flashRateButton(_ rate: Int, _ title: String) -> some View {
@@ -2017,6 +1971,65 @@ struct FogRateRow: View {
                 .foregroundColor(on ? theme.blueColor : theme.text2Color)
                 .overlay(RoundedRectangle(cornerRadius: 10)
                             .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// [v2.45] 座椅按摩 v2（0x4F3）整行：独立子视图，把开关 + 四档按钮 + 状态行的泛型树隔在子视图内部，
+/// 避免父设置页 body 的 TupleView 泛型链过深触发 libswiftCore Demangle 递归栈溢出闪退。
+/// 状态仍由父页 @State 持有，这里只接 Binding；下发 / 回读 / 存盘全在父页，子视图不直连 client。
+struct M4MassageRow: View {
+    let theme: DashTheme
+    @Binding var m4On: Bool
+    @Binding var m4Mode: Int
+
+    var body: some View {
+        Toggle(isOn: $m4On) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("座椅按摩")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                Text("0x4F3 座椅通道直控；选档后板子按约 100ms 续发，关掉即发停止帧")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+            }
+        }
+        .tint(theme.accentColor)
+
+        HStack(spacing: 8) {
+            modeButton(1, "一档")
+            modeButton(2, "二档")
+            modeButton(3, "三档")
+            modeButton(4, "四档")
+        }
+
+        HStack(spacing: 6) {
+            Circle()
+                .fill(m4On ? theme.accentColor : theme.text3Color)
+                .frame(width: 6, height: 6)
+            Text(m4On ? "按摩中 · 第 \(m4Mode) 档" : "按摩关")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text2Color)
+            Spacer(minLength: 4)
+        }
+    }
+
+    private func modeButton(_ mode: Int, _ title: String) -> some View {
+        let on = m4Mode == mode
+        return Button {
+            m4Mode = mode
+            if !m4On { m4On = true }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
         }
         .buttonStyle(.plain)
     }
