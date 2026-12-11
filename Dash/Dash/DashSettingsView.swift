@@ -49,6 +49,9 @@ struct DashSettingsView: View {
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
     @State private var ffRate = 1   // [v2.42] 前雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
     @State private var rfRate = 1   // [v2.42] 后雾灯间隔闪节奏档（独立）
+    // [v2.44] 座椅按摩 v2（固件 v14.02，0x4F3 通道），板子状态为准，不持久化
+    @State private var m4On = false
+    @State private var m4Mode = 1
 
     @Environment(\.dismiss) private var dismiss
 
@@ -329,6 +332,8 @@ struct DashSettingsView: View {
         .onChange(of: nagMode) { _ in syncNag() }
         .onChange(of: nagInt) { _ in syncNag() }
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
+        .onChange(of: m4On) { _ in client.send("mm4", m4On ? m4Mode : 0) }
+        .onChange(of: m4Mode) { _ in if m4On { client.send("mm4", m4Mode) } }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
         .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
@@ -774,9 +779,41 @@ struct DashSettingsView: View {
 
     private var mmCard: some View {
         card("灯光 / 座椅（测试）") {
+            // [v2.44] 按摩 v2：0x4F3 直连座椅通道
+            Toggle(isOn: $m4On) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("座椅按摩")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("0x4F3 座椅通道直控；选档后板子按约 100ms 续发，关掉即发停止帧")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            HStack(spacing: 8) {
+                m4ModeButton(1, "一档")
+                m4ModeButton(2, "二档")
+                m4ModeButton(3, "三档")
+                m4ModeButton(4, "四档")
+            }
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(m4On ? theme.accentColor : theme.text3Color)
+                    .frame(width: 6, height: 6)
+                Text(m4On ? "按摩中 · 第 \(m4Mode) 档" : "按摩关")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                Spacer(minLength: 4)
+            }
+
+            Divider().background(theme.borderColor)
+
             Toggle(isOn: $massageOn) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("座椅腰托按摩")
+                    Text("座椅腰托按摩（备用）")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.textColor)
                     Text("备用：老式循环按 20 分钟（上 → 下 → 内 → 外一组 3 下）。正常不用它，用下面那个「连按两下」按钮")
@@ -957,6 +994,25 @@ struct DashSettingsView: View {
         }
     }
 
+    private func m4ModeButton(_ mode: Int, _ title: String) -> some View {
+        let on = m4Mode == mode
+        return Button {
+            m4Mode = mode
+            if !m4On { m4On = true }
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func flashRateButton(_ rate: Int, _ title: String) -> some View {
         let on = flashRate == rate
         return Button {
@@ -1015,6 +1071,11 @@ struct DashSettingsView: View {
     private func adoptMmFromBoard() {
         guard client.status["massage_on"] != nil else { return }
         massageOn = client.bool("massage_on")
+        if client.status["m4_on"] != nil {
+            m4On = client.bool("m4_on")
+            let mm = client.int("m4_mode")
+            if mm >= 1 && mm <= 4 { m4Mode = mm }
+        }
     }
 
     /// v2.19：拨杆触发设置回读（老固件没有这几个字段就不动）
