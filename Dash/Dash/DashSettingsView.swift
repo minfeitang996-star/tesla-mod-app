@@ -40,14 +40,7 @@ struct DashSettingsView: View {
     @AppStorage("mx_frunk_sec") private var mxFrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
     @AppStorage("mx_trunk_hold") private var mxTrunkHold = true        // 左后门把手长拉开后备箱
     @AppStorage("mx_trunk_sec") private var mxTrunkSec = 6             // 长拉几秒，6 秒和车自己的判定一致
-    /// [v2.49] 氛围灯（固件 v15.00）——本地存一份，改完立刻下发到板子
-    @AppStorage("amb_on") private var ambOn = true
-    @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
-    @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿
-    @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
-    @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
-    @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
-
+    
 
 
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
@@ -1259,236 +1252,13 @@ struct DashSettingsView: View {
     }
 
     // MARK: - 氛围灯（固件 v15.00 / App v2.49）
-    // 灯带：5V 独立供电 + 一根信号（GPIO18）+ 共地；四门并联同色。
-    // 固件 /api/cmd 支持 amb / amb_mode / amb_color / amb_brt / amb_spd / amb_cnt / amb_test；
-    // /api/status 回 amb 对象（on/mode/color/brt/spd/cnt/light/door/draw_us）。
-
+    // 整卡抽成独立 struct：v2.42 / v2.44 都因父页 body 泛型树太深闪退，
+    // 这里只留一行调用，视图细节全在文件末尾的 AmbientCard 里。
     private var ambCard: some View {
         card("氛围灯") {
-            Toggle(isOn: Binding(get: { ambOn }, set: { v in
-                ambOn = v
-                client.send("amb", v)
-            })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("打开氛围灯")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Text("灯带独立 5V 供电，信号走 GPIO18；锁车断电整条熄灭")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-            }
-            .tint(theme.accentColor)
-
-            Divider().background(theme.borderColor)
-
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("什么时候亮")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Spacer(minLength: 6)
-                    Text("跟车灯 / 常亮 / 跟门")
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-                HStack(spacing: 8) {
-                    ambModeButton("跟车灯", 0)
-                    ambModeButton("常亮", 1)
-                    ambModeButton("跟门", 2)
-                    ambModeButton("关", 3)
-                }
-                Text("跟车灯：日行灯 / 近光位亮了才亮（只读 0x3F5，不写 CAN）。跟门：任一门开就亮并走一段流水，门全关 3 秒后灭。")
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text3Color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Divider().background(theme.borderColor)
-
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("颜色")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                    Spacer(minLength: 6)
-                    Text(ambColorName)
-                        .font(.system(size: 11))
-                        .foregroundColor(theme.text3Color)
-                }
-                HStack(spacing: 10) {
-                    ForEach(0..<5, id: \.self) { i in
-                        Button {
-                            ambColor = i
-                            client.send("amb_color", i)
-                        } label: {
-                            Circle()
-                                .fill(ambPalette[i])
-                                .frame(width: 30, height: 30)
-                                .overlay(Circle().stroke(ambColor == i ? theme.textColor : theme.borderColor,
-                                                         lineWidth: ambColor == i ? 2 : 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            Divider().background(theme.borderColor)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("亮度")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                        .frame(width: 54, alignment: .leading)
-                    Slider(value: $ambBrt, in: 0.05...1.0, onEditingChanged: { editing in
-                        if !editing { client.send("amb_brt", Int(ambBrt * 255)) }
-                    })
-                    .tint(theme.accentColor)
-                    Text("\(Int(ambBrt * 100))%")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(theme.text2Color)
-                        .frame(width: 42, alignment: .trailing)
-                }
-                HStack(spacing: 8) {
-                    Text("流水速度")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                        .frame(width: 54, alignment: .leading)
-                    Slider(value: Binding(get: { Double(ambSpd) },
-                                          set: { ambSpd = Int($0.rounded()) }),
-                           in: 1...10, step: 1, onEditingChanged: { editing in
-                        if !editing { client.send("amb_spd", ambSpd) }
-                    })
-                    .tint(theme.accentColor)
-                    Text("\(ambSpd)")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(theme.text2Color)
-                        .frame(width: 42, alignment: .trailing)
-                }
-                HStack(spacing: 8) {
-                    Text("灯珠数")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textColor)
-                        .frame(width: 54, alignment: .leading)
-                    TextField("360", value: $ambCnt, format: .number)
-                        .keyboardType(.numberPad)
-                        .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(theme.textColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
-                    Button("写入") { client.send("amb_cnt", ambCnt) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(theme.bgColor)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(theme.accentColor, in: Capsule())
-                }
-            }
-
-            Divider().background(theme.borderColor)
-
-            HStack(spacing: 8) {
-                Button("点亮测试") { client.send("amb_test", 1) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.accentColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(theme.accentColor.opacity(0.14), in: Capsule())
-                Button("走一段") { client.send("amb_test", 2) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.accentColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(theme.accentColor.opacity(0.14), in: Capsule())
-                Spacer(minLength: 4)
-                Button("全部写入") { pushAmbAll() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.text2Color)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(theme.card2Color, in: Capsule())
-            }
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(ambStateColor)
-                    .frame(width: 6, height: 6)
-                Text(ambStatusText)
-                    .font(.system(size: 11))
-                    .foregroundColor(theme.text2Color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            AmbientCard(theme: theme, client: client)
         }
     }
-
-    private func ambModeButton(_ title: String, _ m: Int) -> some View {
-        let on = ambMode == m
-        return Button {
-            ambMode = m
-            client.send("amb_mode", m)
-        } label: {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
-                            in: RoundedRectangle(cornerRadius: 10))
-                .foregroundColor(on ? theme.accentColor : theme.text2Color)
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                            .stroke(on ? theme.accentColor : theme.borderColor,
-                                    lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var ambPalette: [Color] {
-        [Color(red: 0.00, green: 0.59, blue: 1.00),   // 冰蓝
-         Color(red: 1.00, green: 0.35, blue: 0.00),   // 橙焰
-         Color(red: 0.55, green: 0.00, blue: 1.00),   // 紫电
-         Color.white,                                  // 正白
-         Color(red: 0.00, green: 1.00, blue: 0.47)]   // 霓虹绿
-    }
-
-    private var ambColorName: String {
-        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(ambColor, 0), 4)]
-    }
-
-    private var ambStateColor: Color {
-        guard client.reachable else { return theme.text3Color }
-        let a = client.dict("amb")
-        if a.isEmpty { return theme.text3Color }
-        return (a["light"] as? NSNumber)?.intValue == 1 ? theme.accentColor : theme.text3Color
-    }
-
-    private var ambStatusText: String {
-        guard client.reachable else { return "板子没连上 —— 连上 Tesla-Gear 热点再看" }
-        let a = client.dict("amb")
-        if a.isEmpty { return "板子还是老固件，没上报 amb（要 v15.00 以上）" }
-        let light = (a["light"] as? NSNumber)?.intValue ?? 2
-        let door = (a["door"] as? NSNumber)?.intValue ?? 0
-        let draw = (a["draw_us"] as? NSNumber)?.intValue ?? 0
-        var parts: [String] = []
-        parts.append(light == 1 ? "车灯 亮" : (light == 0 ? "车灯 灭" : "车灯 没数据"))
-        if door != 0 { parts.append("门 开") }
-        if draw > 0 { parts.append("单帧 \(draw / 1000) ms") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func pushAmbAll() {
-        client.send("amb", ambOn)
-        client.send("amb_mode", ambMode)
-        client.send("amb_color", ambColor)
-        client.send("amb_brt", Int(ambBrt * 255))
-        client.send("amb_spd", ambSpd)
-        client.send("amb_cnt", ambCnt)
-    }
-
 
     // MARK: - 板子
 
@@ -1929,5 +1699,248 @@ struct M4MassageRow: View {
                             .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 氛围灯卡片（v2.49，固件 v15.00）
+
+/// 独立子视图：开关 / 模式 / 颜色 / 亮度 / 速度 / 测试的视图树全关在这里，
+/// 父设置页只留一行 AmbientCard(...)，避免整页泛型树过深触发 v2.42 / v2.44 那种启动闪退。
+/// 灯带：5V 独立供电 + 一根信号（GPIO18）+ 共地；四门并联同色。
+struct AmbientCard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+
+    @AppStorage("amb_on") private var ambOn = true
+    @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
+    @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿
+    @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
+    @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
+    @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: Binding(get: { ambOn }, set: { v in
+                ambOn = v
+                client.send("amb", v)
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("打开氛围灯")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Text("灯带独立 5V 供电，信号走 GPIO18；锁车断电整条熄灭")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+            }
+            .tint(theme.accentColor)
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("什么时候亮")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("跟车灯 / 常亮 / 跟门")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 8) {
+                    modeButton("跟车灯", 0)
+                    modeButton("常亮", 1)
+                    modeButton("跟门", 2)
+                    modeButton("关", 3)
+                }
+                Text("跟车灯：日行灯 / 近光位亮了才亮（只读 0x3F5，不写 CAN）。跟门：任一门开就亮并走一段流水，门全关 3 秒后灭。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("颜色")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text(colorName)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 10) {
+                    ForEach(0..<5, id: \.self) { i in
+                        Button {
+                            ambColor = i
+                            client.send("amb_color", i)
+                        } label: {
+                            Circle()
+                                .fill(palette[i])
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().stroke(ambColor == i ? theme.textColor : theme.borderColor,
+                                                         lineWidth: ambColor == i ? 2 : 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("亮度")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 54, alignment: .leading)
+                    Slider(value: $ambBrt, in: 0.05...1.0, onEditingChanged: { editing in
+                        if !editing { client.send("amb_brt", Int(ambBrt * 255)) }
+                    })
+                    .tint(theme.accentColor)
+                    Text("\(Int(ambBrt * 100))%")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(theme.text2Color)
+                        .frame(width: 42, alignment: .trailing)
+                }
+                HStack(spacing: 8) {
+                    Text("流水速度")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 54, alignment: .leading)
+                    Slider(value: Binding(get: { Double(ambSpd) },
+                                          set: { ambSpd = Int($0.rounded()) }),
+                           in: 1...10, step: 1, onEditingChanged: { editing in
+                        if !editing { client.send("amb_spd", ambSpd) }
+                    })
+                    .tint(theme.accentColor)
+                    Text("\(ambSpd)")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(theme.text2Color)
+                        .frame(width: 42, alignment: .trailing)
+                }
+                HStack(spacing: 8) {
+                    Text("灯珠数")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 54, alignment: .leading)
+                    TextField("360", value: $ambCnt, format: .number)
+                        .keyboardType(.numberPad)
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundColor(theme.textColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
+                    Button("写入") { client.send("amb_cnt", ambCnt) }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(theme.bgColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(theme.accentColor, in: Capsule())
+                }
+            }
+
+            Divider().background(theme.borderColor)
+
+            HStack(spacing: 8) {
+                Button("点亮测试") { client.send("amb_test", 1) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.accentColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(theme.accentColor.opacity(0.14), in: Capsule())
+                Button("走一段") { client.send("amb_test", 2) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.accentColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(theme.accentColor.opacity(0.14), in: Capsule())
+                Spacer(minLength: 4)
+                Button("全部写入") { pushAll() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.text2Color)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(theme.card2Color, in: Capsule())
+            }
+
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(stateColor)
+                    .frame(width: 6, height: 6)
+                Text(statusText)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text2Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func modeButton(_ title: String, _ m: Int) -> some View {
+        let on = ambMode == m
+        return Button {
+            ambMode = m
+            client.send("amb_mode", m)
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var palette: [Color] {
+        [Color(red: 0.00, green: 0.59, blue: 1.00),   // 冰蓝
+         Color(red: 1.00, green: 0.35, blue: 0.00),   // 橙焰
+         Color(red: 0.55, green: 0.00, blue: 1.00),   // 紫电
+         Color.white,                                  // 正白
+         Color(red: 0.00, green: 1.00, blue: 0.47)]   // 霓虹绿
+    }
+
+    private var colorName: String {
+        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(ambColor, 0), 4)]
+    }
+
+    private var stateColor: Color {
+        guard client.reachable else { return theme.text3Color }
+        let a = client.dict("amb")
+        if a.isEmpty { return theme.text3Color }
+        return (a["light"] as? NSNumber)?.intValue == 1 ? theme.accentColor : theme.text3Color
+    }
+
+    private var statusText: String {
+        guard client.reachable else { return "板子没连上 —— 连上 Tesla-Gear 热点再看" }
+        let a = client.dict("amb")
+        if a.isEmpty { return "板子还是老固件，没上报 amb（要 v15.00 以上）" }
+        let light = (a["light"] as? NSNumber)?.intValue ?? 2
+        let door = (a["door"] as? NSNumber)?.intValue ?? 0
+        let draw = (a["draw_us"] as? NSNumber)?.intValue ?? 0
+        var parts: [String] = []
+        parts.append(light == 1 ? "车灯 亮" : (light == 0 ? "车灯 灭" : "车灯 没数据"))
+        if door != 0 { parts.append("门 开") }
+        if draw > 0 { parts.append("单帧 \(draw / 1000) ms") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func pushAll() {
+        client.send("amb", ambOn)
+        client.send("amb_mode", ambMode)
+        client.send("amb_color", ambColor)
+        client.send("amb_brt", Int(ambBrt * 255))
+        client.send("amb_spd", ambSpd)
+        client.send("amb_cnt", ambCnt)
     }
 }
