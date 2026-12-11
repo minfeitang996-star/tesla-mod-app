@@ -52,6 +52,7 @@ struct DashSettingsView: View {
     // [v2.46] 座椅按摩 v2（固件 v14.03，0x4F3 通道）自动波浪循环；时长由板子 NVS 记忆
     @State private var m4On = false
     @State private var m4Time = 20
+    @State private var m4Rate = 1   // [v2.47] 按摩节奏档 0舒缓 1标准 2快速 3极速
 
     @Environment(\.dismiss) private var dismiss
 
@@ -334,6 +335,7 @@ struct DashSettingsView: View {
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
         .onChange(of: m4On) { _ in client.send("mm4", m4On) }
         .onChange(of: m4Time) { _ in client.send("mm4_time", m4Time) }
+        .onChange(of: m4Rate) { _ in client.send("mm4_rate", m4Rate) }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
         .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
@@ -780,7 +782,7 @@ struct DashSettingsView: View {
     private var mmCard: some View {
         card("灯光 / 座椅（测试）") {
             // [v2.44] 按摩 v2：0x4F3 直连座椅通道（整行抽成独立子视图，压低设置页父 body 泛型树深度，避免 Demangle 栈溢出闪退）
-            M4MassageRow(theme: theme, m4On: $m4On, m4Time: $m4Time)
+            M4MassageRow(theme: theme, m4On: $m4On, m4Time: $m4Time, m4Rate: $m4Rate)
 
             Divider().background(theme.borderColor)
 
@@ -1031,6 +1033,10 @@ struct DashSettingsView: View {
         if client.status["m4_time"] != nil {
             let mt = client.int("m4_time")
             if [10, 15, 20, 30].contains(mt) { m4Time = mt }
+        }
+        if client.status["m4_rate"] != nil {
+            let mr = client.int("m4_rate")
+            if mr >= 0 && mr <= 3, m4Rate != mr { m4Rate = mr }
         }
     }
 
@@ -1985,6 +1991,7 @@ struct M4MassageRow: View {
     let theme: DashTheme
     @Binding var m4On: Bool
     @Binding var m4Time: Int
+    @Binding var m4Rate: Int
     private let times = [10, 15, 20, 30]
 
     var body: some View {
@@ -2006,6 +2013,22 @@ struct M4MassageRow: View {
             }
         }
 
+        HStack(alignment: .firstTextBaseline) {
+            Text("按摩节奏")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.textColor)
+            Spacer(minLength: 6)
+            Text("舒缓 / 标准 / 快速 / 极速")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+        }
+        HStack(spacing: 8) {
+            rateButton(0, "舒缓")
+            rateButton(1, "标准")
+            rateButton(2, "快速")
+            rateButton(3, "极速")
+        }
+
         HStack(spacing: 6) {
             Circle()
                 .fill(m4On ? theme.accentColor : theme.text3Color)
@@ -2015,6 +2038,24 @@ struct M4MassageRow: View {
                 .foregroundColor(theme.text2Color)
             Spacer(minLength: 4)
         }
+    }
+
+    private func rateButton(_ v: Int, _ title: String) -> some View {
+        let on = m4Rate == v
+        return Button {
+            m4Rate = v
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func timeButton(_ t: Int) -> some View {
