@@ -49,9 +49,9 @@ struct DashSettingsView: View {
     @State private var flashRate = 1   // [v2.40] 远光点射节奏档 0舒缓 1标准 2快速 3极速
     @State private var ffRate = 1   // [v2.42] 前雾灯间隔闪节奏档 0舒缓 1标准 2快速 3极速
     @State private var rfRate = 1   // [v2.42] 后雾灯间隔闪节奏档（独立）
-    // [v2.44] 座椅按摩 v2（固件 v14.02，0x4F3 通道），板子状态为准，不持久化
+    // [v2.46] 座椅按摩 v2（固件 v14.03，0x4F3 通道）自动波浪循环；时长由板子 NVS 记忆
     @State private var m4On = false
-    @State private var m4Mode = 1
+    @State private var m4Time = 20
 
     @Environment(\.dismiss) private var dismiss
 
@@ -332,8 +332,8 @@ struct DashSettingsView: View {
         .onChange(of: nagMode) { _ in syncNag() }
         .onChange(of: nagInt) { _ in syncNag() }
         .onChange(of: massageOn) { _ in client.send("massage", massageOn) }
-        .onChange(of: m4On) { _ in client.send("mm4", m4On ? m4Mode : 0) }
-        .onChange(of: m4Mode) { _ in if m4On { client.send("mm4", m4Mode) } }
+        .onChange(of: m4On) { _ in client.send("mm4", m4On) }
+        .onChange(of: m4Time) { _ in client.send("mm4_time", m4Time) }
         .onChange(of: stalkAuto) { _ in client.send("stalkauto", stalkAuto) }
         .onChange(of: stalkLong) { _ in client.send("stalklong", stalkLong) }
         .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
@@ -780,7 +780,7 @@ struct DashSettingsView: View {
     private var mmCard: some View {
         card("灯光 / 座椅（测试）") {
             // [v2.44] 按摩 v2：0x4F3 直连座椅通道（整行抽成独立子视图，压低设置页父 body 泛型树深度，避免 Demangle 栈溢出闪退）
-            M4MassageRow(theme: theme, m4On: $m4On, m4Mode: $m4Mode)
+            M4MassageRow(theme: theme, m4On: $m4On, m4Time: $m4Time)
 
             Divider().background(theme.borderColor)
 
@@ -1027,8 +1027,10 @@ struct DashSettingsView: View {
         massageOn = client.bool("massage_on")
         if client.status["m4_on"] != nil {
             m4On = client.bool("m4_on")
-            let mm = client.int("m4_mode")
-            if mm >= 1 && mm <= 4 { m4Mode = mm }
+        }
+        if client.status["m4_time"] != nil {
+            let mt = client.int("m4_time")
+            if [10, 15, 20, 30].contains(mt) { m4Time = mt }
         }
     }
 
@@ -1976,13 +1978,14 @@ struct FogRateRow: View {
     }
 }
 
-/// [v2.45] 座椅按摩 v2（0x4F3）整行：独立子视图，把开关 + 四档按钮 + 状态行的泛型树隔在子视图内部，
+/// [v2.46] 座椅按摩 v2（0x4F3）整行：独立子视图，把开关 + 时长选择 + 状态行的泛型树隔在子视图内部，
 /// 避免父设置页 body 的 TupleView 泛型链过深触发 libswiftCore Demangle 递归栈溢出闪退。
 /// 状态仍由父页 @State 持有，这里只接 Binding；下发 / 回读 / 存盘全在父页，子视图不直连 client。
 struct M4MassageRow: View {
     let theme: DashTheme
     @Binding var m4On: Bool
-    @Binding var m4Mode: Int
+    @Binding var m4Time: Int
+    private let times = [10, 15, 20, 30]
 
     var body: some View {
         Toggle(isOn: $m4On) {
@@ -1990,7 +1993,7 @@ struct M4MassageRow: View {
                 Text("座椅按摩")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(theme.textColor)
-                Text("0x4F3 座椅通道直控；选档后板子按约 100ms 续发，关掉即发停止帧")
+                Text("0x4F3 通道；板子自动波浪循环（后退 → 上顶 → 脉冲顶），到点自动停")
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
             }
@@ -1998,30 +2001,28 @@ struct M4MassageRow: View {
         .tint(theme.accentColor)
 
         HStack(spacing: 8) {
-            modeButton(1, "一档")
-            modeButton(2, "二档")
-            modeButton(3, "三档")
-            modeButton(4, "四档")
+            ForEach(times, id: \.self) { t in
+                timeButton(t)
+            }
         }
 
         HStack(spacing: 6) {
             Circle()
                 .fill(m4On ? theme.accentColor : theme.text3Color)
                 .frame(width: 6, height: 6)
-            Text(m4On ? "按摩中 · 第 \(m4Mode) 档" : "按摩关")
+            Text(m4On ? "按摩中 · \(m4Time) 分钟后自动停" : "按摩关")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text2Color)
             Spacer(minLength: 4)
         }
     }
 
-    private func modeButton(_ mode: Int, _ title: String) -> some View {
-        let on = m4Mode == mode
+    private func timeButton(_ t: Int) -> some View {
+        let on = m4Time == t
         return Button {
-            m4Mode = mode
-            if !m4On { m4On = true }
+            m4Time = t
         } label: {
-            Text(title)
+            Text("\(t) 分钟")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 9)
