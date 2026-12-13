@@ -2084,7 +2084,7 @@ struct DashProtoBmsCard: View {
     private func dbl(_ k: String) -> Double? { (bms[k] as? NSNumber)?.doubleValue }
 
     private var socText: String { guard let s = dbl("soc") else { return "--" }; return "\(Int(s.rounded()))%" }
-    private var voltText: String { guard let v = dbl("voltage") else { return "--" }; return "\(String(format: \"%.0f\", v))V" }
+    private var voltText: String { guard let v = dbl("voltage") else { return "--" }; return String(format: "%.0fV", v) }
     private var ampText: String { guard let i = dbl("current") else { return "--" }; return String(format: "%+.0fA", i) }
     private var tempText: String {
         guard (bms["temp_ok"] as? NSNumber)?.boolValue == true, let t = dbl("temp_max") else { return "--" }
