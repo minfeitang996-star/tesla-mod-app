@@ -8,6 +8,8 @@ import UIKit
 struct DashView: View {
     @ObservedObject var client: BoardClient
     @ObservedObject var wifi = WifiConnector.shared
+    /// v2.50：仪表 Tab 专用纯仪表模式，不内嵌设置页
+    var standalone: Bool = false
 
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @AppStorage("dash_swap_lr") private var swapLR: Bool = false
@@ -26,16 +28,18 @@ struct DashView: View {
             let w = geo.size.width
             let h = geo.size.height
             let landscape = w > h
+            // v2.50：standalone 给仪表 Tab 用，只跑纯仪表布局，不内嵌设置页
+            let useOnePage = onePage && !standalone
             ZStack {
                 theme.bgColor.ignoresSafeArea()
-                if onePage {
+                if useOnePage {
                     onePageBody(w: w, h: h, landscape: landscape)
-                } else if landscape {
+                } else if landscape && !standalone {
                     landscapeBody(w: w, h: h)
                 } else {
                     portraitBody(w: w, h: h)
                 }
-                if !onePage {
+                if !useOnePage {
                     VStack(spacing: 0) {
                         topBar
                             .padding(.horizontal, 14)
@@ -49,7 +53,7 @@ struct DashView: View {
             }
             .frame(width: w, height: h)
         }
-        .ignoresSafeArea(edges: onePage ? [] : .all)
+        .ignoresSafeArea(edges: (!standalone && onePage) ? [] : .all)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
@@ -1878,5 +1882,30 @@ final class CANStream: NSObject, ObservableObject, URLSessionDataDelegate {
         lines.insert(Line(t: String(t), canID: canID, data: data.isEmpty ? "(空)" : data), at: 0)
         received += 1
         if lines.count > 60 { lines.removeLast(lines.count - 60) }
+    }
+}
+
+// MARK: - v2.50 三 Tab 根容器
+
+/// 底部三 Tab：仪表 / 功能 / 设置。
+/// 功能、设置各持有一份 DashSettingsView（@AppStorage 持久化共享，下发幂等），
+/// 卡片内部、回执、NVS 记忆与既有指令一律不改。
+struct DashRootView: View {
+    @ObservedObject var client: BoardClient
+    @State private var tab = 0
+
+    var body: some View {
+        TabView(selection: $tab) {
+            DashView(client: client, standalone: true)
+                .tabItem { Label("仪表", systemImage: "gauge") }
+                .tag(0)
+            DashSettingsView(client: client, embedded: true, section: .features)
+                .tabItem { Label("功能", systemImage: "slider.horizontal.3") }
+                .tag(1)
+            DashSettingsView(client: client, embedded: true, section: .system)
+                .tabItem { Label("设置", systemImage: "gearshape") }
+                .tag(2)
+        }
+        .preferredColorScheme(.dark)
     }
 }

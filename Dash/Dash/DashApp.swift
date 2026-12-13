@@ -6,7 +6,7 @@ struct DashApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DashView(client: client)
+            DashRootView(client: client)
                 .preferredColorScheme(.dark)
         }
     }

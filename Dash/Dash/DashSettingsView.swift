@@ -5,11 +5,18 @@ import UIKit
 /// 设置页：主题切换、D/R 左右互换、换挡开关 + 用哪只滚轮换挡、板子地址、热点记忆、App 内上传固件。
 /// v2.8：换挡卡里直接选「左滚轮 / 右滚轮」，改完立刻写进板子（swc / swc_left / swc_right），
 /// 板子断电重连也记得；下面一行回读板子实际认的是哪只，一眼能核对进去没有。
+/// v2.50：三 Tab 分层 —— features 功能组 / system 系统组 / all 旧一页全量
+enum DashSection {
+    case features, system, all
+}
+
 struct DashSettingsView: View {
     @ObservedObject var client: BoardClient
     @ObservedObject var wifi = WifiConnector.shared
     /// v2.25：嵌到主界面里当第一页用（不要 NavigationStack、不要「完成」按钮）
     var embedded: Bool = false
+    /// v2.50：按 Tab 只渲染对应分组；.all 保留旧一页全量顺序
+    var section: DashSection = .all
 
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @AppStorage("dash_swap_lr") private var swapLR: Bool = false
@@ -190,18 +197,34 @@ struct DashSettingsView: View {
     }
 
     /// v2.25：全部设置卡（两张布局共用这一份，避免两处各写一遍漂移）
+    /// v2.50：按 Tab 分组过滤；.all 仍是旧一页全量顺序，卡片内部与下发逻辑一律不动
     private var cardStack: some View {
         VStack(spacing: 14) {
-            themeCard
-            gearCard
-            nagCard
-            mmCard
-            multiCard
-            ambCard
-            boardCard
-            diagCard
-            otaCard
-            aboutCard
+            switch section {
+            case .features:
+                gearCard
+                nagCard
+                mmCard
+                multiCard
+                ambCard
+            case .system:
+                themeCard
+                boardCard
+                otaCard
+                diagCard
+                aboutCard
+            case .all:
+                themeCard
+                gearCard
+                nagCard
+                mmCard
+                multiCard
+                ambCard
+                boardCard
+                diagCard
+                otaCard
+                aboutCard
+            }
         }
         .padding(16)
     }
@@ -1625,7 +1648,7 @@ struct M4MassageRow: View {
                 Text("座椅按摩")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(theme.textColor)
-                Text("0x4F3 通道；板子自动波浪循环（后退 → 上顶 → 脉冲顶），到点自动停")
+                Text("0x4F3 通道；板子自动波浪往复（上顶 → 回收 → 半顶 → 半收），到点自动停")
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
             }
