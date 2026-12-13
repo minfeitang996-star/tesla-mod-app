@@ -2035,6 +2035,31 @@ struct DashProtoGearCard: View {
     }
     private var gearOn: Bool { gearEnabled && active }
 
+    /// 车上真实挡位回读（DI_gear：1=P 2=R 3=N 4=D；-1 未上报、0 无效、7=SNA → 不高亮）。
+    /// 注意：这是车上回读编码，与发挡指令码（D=1 R=2 P=3 N=4）不是一套，只用于高亮判断。
+    private var readbackLetter: String? {
+        switch client.int("gear") {
+        case 1: return "P"
+        case 2: return "R"
+        case 3: return "N"
+        case 4: return "D"
+        default: return nil
+        }
+    }
+
+    /// 当前车速（与主页 speedValue 同源：perf.speed / status.speed）；无车速帧返回 nil。
+    private var speedNow: Double? {
+        if let n = client.dict("perf")["speed"] as? NSNumber { return n.doubleValue }
+        if let n = client.status["speed"] as? NSNumber { return n.doubleValue }
+        return nil
+    }
+    /// 滑动挂挡联锁：开关开 + 板子激活 + 静止（|车速| ≤ 1.5 km/h；无车速帧时交固件侧兜底）。
+    private var canSlide: Bool {
+        guard gearOn else { return false }
+        guard let s = speedNow else { return true }
+        return abs(s) <= 1.5
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -2049,26 +2074,51 @@ struct DashProtoGearCard: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
+            VStack(spacing: 10) {
                 gearBlock("P", 3, theme.red)
                 gearBlock("R", 2, theme.blueColor)
                 gearBlock("N", 4, theme.text3Color)
                 gearBlock("D", 1, theme.accentColor)
             }
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        guard canSlide else { return }
+                        let dy = value.translation.height
+                        let dx = value.translation.width
+                        // 纵向位移为主、超过阈值才认定为一次挂挡；横向漂移忽略。
+                        guard abs(dy) > abs(dx), abs(dy) > 24 else { return }
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        onGear(dy < 0 ? 1 : 2)   // 上滑 D(1)，下滑 R(2)，与原车行驶模式条一致
+                    }
+            )
         }
         .padding(16)
         .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
     }
 
+    /// 高亮块用档位色实心填充 + 白字；未回读到挡位时保持原灰底。
+    private func highlightFill(_ letter: String) -> Color {
+        switch letter {
+        case "P": return theme.red
+        case "R": return theme.blueColor
+        case "D": return theme.accentColor
+        default: return theme.text2Color
+        }
+    }
+
     private func gearBlock(_ letter: String, _ code: Int, _ tint: Color) -> some View {
-        Button {
+        let isActive = readbackLetter == letter
+        let fill: Color = isActive ? highlightFill(letter) : theme.card2Color
+        let fg: Color = isActive ? Color.white : (gearOn ? tint : theme.text3Color)
+        return Button {
             if gearOn { onGear(code) }
         } label: {
             Text(letter)
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .foregroundColor(gearOn ? tint : theme.text3Color)
-                .frame(width: 52, height: 44)
-                .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 12))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundColor(fg)
+                .frame(maxWidth: .infinity, height: 58)
+                .background(fill, in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(!gearOn)
         .opacity(gearOn ? 1 : 0.5)
