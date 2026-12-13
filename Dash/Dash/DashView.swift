@@ -39,7 +39,7 @@ struct DashView: View {
                 } else {
                     portraitBody(w: w, h: h)
                 }
-                if !useOnePage {
+                if !useOnePage && !standalone {
                     VStack(spacing: 0) {
                         topBar
                             .padding(.horizontal, 14)
@@ -112,31 +112,14 @@ struct DashView: View {
     }
 
     private func portraitBody(w: CGFloat, h: CGFloat) -> some View {
-        // v2.13：大圆盘换成横向速度条，功率圆盘缩小居中，电池/胎压分两行 —— 上下比重拉平
-        let ringD = min(w - 44, h * 0.29)
-        return VStack(spacing: 12) {
-            Spacer(minLength: 2)
-            speedBar()
-                .padding(.horizontal, 4)
-            energyRing(diameter: ringD)
-            DashStatusCard(theme: theme, client: client, twoRows: true)
-            Spacer(minLength: 2)
-            HStack(spacing: 10) {
-                if swapLR {
-                    reverseButton
-                    parkButton(width: nil, height: 92)
-                    driveButton
-                } else {
-                    driveButton
-                    parkButton(width: nil, height: 92)
-                    reverseButton
-                }
-            }
-            .frame(height: 92)
+        // v2.51：仪表 Tab 主页按分类原型改成卡片式（速度 + 能量挡位 + 电池 + 胎压 + CAN）。
+        // 主体抽成独立子视图 DashProtoDashboard，父 body 不堆叠泛型树，沿用防闪退做法。
+        DashProtoDashboard(theme: theme,
+                           client: client,
+                           gearEnabled: gearEnabled,
+                           active: active) { value in
+            sendGear(value)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 34)
-        .padding(.bottom, 34)
         .frame(width: w, height: h)
     }
 
@@ -1907,5 +1890,303 @@ struct DashRootView: View {
                 .tag(2)
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+/// v2.51 分类原型卡片式仪表主页。
+struct DashProtoDashboard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+    let gearEnabled: Bool
+    let active: Bool
+    var onGear: (Int) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                header
+                speedSection
+                DashProtoGearCard(theme: theme, client: client,
+                                  gearEnabled: gearEnabled, active: active, onGear: onGear)
+                DashProtoBmsCard(theme: theme, client: client)
+                DashProtoTpmsCard(theme: theme, client: client)
+                DashProtoCanCard(theme: theme, client: client)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("车控仪表")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .foregroundColor(theme.textColor)
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(client.reachable ? theme.accentColor : theme.red)
+                    .frame(width: 8, height: 8)
+                Text(client.reachable ? "已连接" : "未连接")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.text2Color)
+                Text("·").foregroundColor(theme.text3Color)
+                Text(client.host).font(.system(size: 13)).foregroundColor(theme.text2Color)
+                Text("·").foregroundColor(theme.text3Color)
+                Text("9/10 Vehicle CAN").font(.system(size: 13)).foregroundColor(theme.text3Color)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var speedValue: Double? {
+        if let n = client.dict("perf")["speed"] as? NSNumber { return n.doubleValue }
+        if let n = client.status["speed"] as? NSNumber { return n.doubleValue }
+        return nil
+    }
+    private var speedText: String { speedValue.map { String(format: "%.0f", $0) } ?? "--" }
+    private var speedRatio: Double {
+        guard let s = speedValue else { return 0 }
+        return min(max(s / 200.0, 0), 1)
+    }
+
+    private var speedSection: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(speedText)
+                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(theme.textColor)
+                Text("km/h").font(.system(size: 14)).foregroundColor(theme.text2Color)
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.card2Color).frame(height: 8)
+                    Capsule()
+                        .fill(LinearGradient(colors: [theme.accentColor, theme.blueColor],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: g.size.width * speedRatio, height: 8)
+                }
+            }
+            .frame(height: 8)
+        }
+    }
+}
+
+/// 卡片标题行：左标题，右侧小字附注。
+struct DashProtoCardHeader: View {
+    let theme: DashTheme
+    let title: String
+    var note: String? = nil
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(theme.textColor)
+            Spacer(minLength: 8)
+            if let note { Text(note).font(.system(size: 12)).foregroundColor(theme.text2Color) }
+        }
+    }
+}
+
+/// 单格指标：上数值、下名称。
+struct DashProtoTile: View {
+    let theme: DashTheme
+    let value: String
+    let label: String
+    var color: Color? = nil
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(value)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(color ?? theme.textColor)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            Text(label).font(.system(size: 11)).foregroundColor(theme.text2Color)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// 能量 + 挡位卡：功率（回收/驱动）一行，P/R/N/D 四个挡位块（点按发既有 gear 指令）。
+struct DashProtoGearCard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+    let gearEnabled: Bool
+    let active: Bool
+    var onGear: (Int) -> Void
+
+    private var bms: [String: Any] { client.dict("bms") }
+    private var powerKW: Double? {
+        guard (bms["seen"] as? NSNumber)?.boolValue == true,
+              let v = bms["voltage"] as? NSNumber,
+              let i = bms["current"] as? NSNumber else { return nil }
+        return v.doubleValue * i.doubleValue / 1000.0
+    }
+    private var powerText: String {
+        guard let p = powerKW else { return "-- kW" }
+        return String(format: "%.1f kW", p)
+    }
+    private var powerNote: String {
+        guard let p = powerKW else { return "" }
+        return p < 0 ? "（回收）" : "（驱动）"
+    }
+    private var powerColor: Color {
+        guard let p = powerKW else { return theme.text2Color }
+        return p < 0 ? theme.accentColor : theme.yellow
+    }
+    private var gearOn: Bool { gearEnabled && active }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("能量").font(.system(size: 15, weight: .semibold)).foregroundColor(theme.textColor)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text(powerText)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(powerColor).monospacedDigit()
+                    if !powerNote.isEmpty {
+                        Text(powerNote).font(.system(size: 13)).foregroundColor(theme.text2Color)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                gearBlock("P", 3, theme.red)
+                gearBlock("R", 2, theme.blueColor)
+                gearBlock("N", 4, theme.text3Color)
+                gearBlock("D", 1, theme.accentColor)
+            }
+        }
+        .padding(16)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func gearBlock(_ letter: String, _ code: Int, _ tint: Color) -> some View {
+        Button {
+            if gearOn { onGear(code) }
+        } label: {
+            Text(letter)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundColor(gearOn ? tint : theme.text3Color)
+                .frame(width: 52, height: 44)
+                .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .disabled(!gearOn)
+        .opacity(gearOn ? 1 : 0.5)
+    }
+}
+
+/// 电池 BMS 卡：SOC / 电压 / 电流 / 电池温。
+struct DashProtoBmsCard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+
+    private var bms: [String: Any] { client.dict("bms") }
+    private func dbl(_ k: String) -> Double? { (bms[k] as? NSNumber)?.doubleValue }
+
+    private var socText: String { guard let s = dbl("soc") else { return "--" }; return "\(Int(s.rounded()))%" }
+    private var voltText: String { guard let v = dbl("voltage") else { return "--" }; return "\(String(format: \"%.0f\", v))V" }
+    private var ampText: String { guard let i = dbl("current") else { return "--" }; return String(format: "%+.0fA", i) }
+    private var tempText: String {
+        guard (bms["temp_ok"] as? NSNumber)?.boolValue == true, let t = dbl("temp_max") else { return "--" }
+        return "\(Int(t.rounded()))℃"
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DashProtoCardHeader(theme: theme, title: "电池 BMS", note: "0x132 · 0x292 · 0x312")
+            HStack(spacing: 10) {
+                DashProtoTile(theme: theme, value: socText, label: "SOC")
+                DashProtoTile(theme: theme, value: voltText, label: "电压")
+                DashProtoTile(theme: theme, value: ampText, label: "电流")
+                DashProtoTile(theme: theme, value: tempText, label: "电池温")
+            }
+        }
+        .padding(16)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// 胎压卡：左前 / 右前 / 左后 / 右后，单位跟随设置（bar ↔ psi）。
+struct DashProtoTpmsCard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+    @AppStorage("dash_tpms_psi") private var psiUnit: Bool = false
+
+    private var tpms: [String: Any] { client.dict("tpms") }
+    private func slots(_ key: String) -> [Double?] {
+        guard let arr = tpms[key] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i in i < arr.count ? (arr[i] as? NSNumber)?.doubleValue : nil }
+    }
+    private func posSlots() -> [Int?] {
+        guard let arr = tpms["pos"] as? [Any] else { return [nil, nil, nil, nil] }
+        return (0..<4).map { i in i < arr.count ? (arr[i] as? NSNumber)?.intValue : nil }
+    }
+    private func tireSlot(_ position: Int) -> Int {
+        let pos = posSlots()
+        if let idx = pos.firstIndex(where: { ($0 ?? -1) == position }) { return idx }
+        return position
+    }
+    private func pressureText(_ position: Int) -> String {
+        let slot = tireSlot(position)
+        guard let mbar = slots("mbar")[slot] else { return "--" }
+        if psiUnit { return String(format: "%.1f", mbar / 68.9476) }
+        return String(format: "%.2f", mbar / 100.0)
+    }
+    private func pressureColor(_ position: Int) -> Color {
+        let slot = tireSlot(position)
+        guard let mbar = slots("mbar")[slot] else { return theme.text3Color }
+        let bar = mbar / 100.0
+        if bar < 2.0 { return theme.red }
+        if bar < 2.2 || bar > 3.2 { return theme.yellow }
+        return theme.textColor
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DashProtoCardHeader(theme: theme, title: "胎压", note: "0x219 · VCSEC TPMS")
+            HStack(spacing: 10) {
+                DashProtoTile(theme: theme, value: pressureText(0), label: "左前", color: pressureColor(0))
+                DashProtoTile(theme: theme, value: pressureText(1), label: "右前", color: pressureColor(1))
+                DashProtoTile(theme: theme, value: pressureText(2), label: "左后", color: pressureColor(2))
+                DashProtoTile(theme: theme, value: pressureText(3), label: "右后", color: pressureColor(3))
+            }
+        }
+        .padding(16)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// CAN 总线卡：接收 / 发送 / 改写 / 帧秒。
+struct DashProtoCanCard: View {
+    let theme: DashTheme
+    @ObservedObject var client: BoardClient
+
+    private func groupNum(_ v: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.groupingSeparator = " "
+        return f.string(from: NSNumber(value: v)) ?? "\(v)"
+    }
+    private func count(_ key: String) -> String {
+        let v = client.int(key)
+        return v < 0 ? "-" : groupNum(v)
+    }
+    private var fpsText: String {
+        guard let f = client.double("fps") else { return "--" }
+        return String(format: "%.0f", f)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DashProtoCardHeader(theme: theme, title: "CAN 总线", note: "收 / 发 / 改写 / 帧秒")
+            HStack(spacing: 10) {
+                DashProtoTile(theme: theme, value: count("rx_count"), label: "接收")
+                DashProtoTile(theme: theme, value: count("tx_count"), label: "发送")
+                DashProtoTile(theme: theme, value: count("tx_modified"), label: "改写")
+                DashProtoTile(theme: theme, value: fpsText, label: "帧/秒")
+            }
+        }
+        .padding(16)
+        .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
     }
 }
