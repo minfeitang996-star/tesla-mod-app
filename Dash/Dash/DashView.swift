@@ -1878,7 +1878,7 @@ struct DashRootView: View {
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @State private var tab = 0
     @State private var barVisible = false
-    private var hideWork: DispatchWorkItem?
+    @State private var hideWork: DispatchWorkItem?
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
     private let barHeight: CGFloat = 62
@@ -2220,7 +2220,7 @@ struct DashProtoGearCard: View {
             Text("P").font(.system(size: 18, weight: .heavy)).foregroundColor(theme.red)
             Text("长按").font(.system(size: 10)).foregroundColor(theme.text3Color)
         }
-        .frame(width: 82, minHeight: 236)
+        .frame(minWidth: 82, minHeight: 236)
         .padding(.vertical, 14)
         .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.borderColor, lineWidth: 1))
@@ -2246,14 +2246,12 @@ struct DashProtoGearCard: View {
         let letter = readbackLetter
         return VStack(spacing: 5) {
             ForEach(0..<12, id: \.self) { i in
-                let on: Bool
-                if letter == "D" { on = i < 3 }
-                else if letter == "R" { on = i >= 9 }
-                else { on = false }
                 Circle()
                     .frame(width: 4, height: 4)
-                    .foregroundColor(on ? (letter == "D" ? theme.accentColor : theme.blueColor)
-                                          : theme.text3Color.opacity(0.5))
+                    .foregroundColor(
+                        ((letter == "D" && i < 3) || (letter == "R" && i >= 9))
+                            ? (letter == "D" ? theme.accentColor : theme.blueColor)
+                            : theme.text3Color.opacity(0.5))
             }
         }
     }
