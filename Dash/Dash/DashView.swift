@@ -2137,6 +2137,11 @@ struct DashProtoGearCard: View {
         if let n = client.status["speed"] as? NSNumber { return n.doubleValue }
         return nil
     }
+    private var speedText: String { speedNow.map { String(format: "%.0f", $0) } ?? "--" }
+    private var speedRatio: Double {
+        guard let s = speedNow else { return 0 }
+        return min(max(s / 200.0, 0), 1)
+    }
     /// 滑动挂挡联锁：开关开 + 板子激活 + 静止（|车速| ≤ 1.5 km/h；无车速帧时交固件侧兜底）。
     private var canSlide: Bool {
         guard gearOn else { return false }
@@ -2158,10 +2163,15 @@ struct DashProtoGearCard: View {
                     }
                 }
             }
-            HStack(spacing: 14) {
-                gearRail
+            HStack(spacing: 10) {
+                speedBlock
                 sideColumn
             }
+            HStack(spacing: 12) {
+                gearRail
+                carStage
+            }
+            .frame(maxHeight: .infinity)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { value in
@@ -2189,6 +2199,7 @@ struct DashProtoGearCard: View {
             .opacity(gearOn ? 1 : 0.5)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
     }
 
@@ -2202,63 +2213,130 @@ struct DashProtoGearCard: View {
         }
     }
 
-    /// 原车风格竖滑动轨道：顶部 PRND 小字、当前挡大字母、俯视小车线稿、点阵滑轨、底部 P 长按。
+    /// 车速块：嵌在挡位卡上排，数字 + km/h + 渐变速度条。
+    private var speedBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(speedText)
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(theme.textColor)
+                Text("km/h").font(.system(size: 13)).foregroundColor(theme.text2Color)
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.cardColor).frame(height: 8)
+                    Capsule()
+                        .fill(LinearGradient(colors: [theme.accentColor, theme.blueColor],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: g.size.width * speedRatio, height: 8)
+                }
+            }
+            .frame(height: 8)
+        }
+        .padding(14)
+        .frame(width: 118)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// 原车风格竖滑动轨道：顶部 PRND 小字、当前挡靠左；点阵网格贯穿，联动小车 D 上 R 下、静态居中；P/长按嵌中下段。
     private var gearRail: some View {
         let letter = readbackLetter
         let railColor: Color = (letter != nil) ? highlightFill(letter!) : theme.text3Color
-        return VStack(spacing: 8) {
+        return VStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(["P", "R", "N", "D"], id: \.self) { g in
                     Text(g).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.text3Color)
                 }
             }
-            Text(letter ?? "—")
-                .font(.system(size: 34, weight: .heavy, design: .rounded))
-                .foregroundColor(railColor)
-            railCarIcon
+            HStack {
+                Text(letter ?? "—")
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .foregroundColor(railColor)
+                Spacer(minLength: 0)
+            }
+            railBody
+        }
+        .frame(minWidth: 52, maxHeight: .infinity)
+        .padding(.vertical, 6)
+    }
+
+    /// 点阵贯穿层：点阵网格 + 联动小车 + P/长按中下段（主车模在中间列，轨道不重复大车型）。
+    private var railBody: some View {
+        ZStack {
             railDots
-            Text("P").font(.system(size: 18, weight: .heavy)).foregroundColor(theme.red)
-            Text("长按").font(.system(size: 10)).foregroundColor(theme.text3Color)
+            railCarThumb
+                .frame(maxHeight: .infinity, alignment: carAlignment)
+            VStack(spacing: 2) {
+                Text("P").font(.system(size: 16, weight: .heavy)).foregroundColor(theme.red)
+                Text("长按").font(.system(size: 9)).foregroundColor(theme.text3Color)
+            }
+            .padding(.bottom, 150)
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
-        .frame(minWidth: 82, minHeight: 236)
-        .padding(.vertical, 14)
-        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.borderColor, lineWidth: 1))
+        .frame(maxHeight: .infinity)
     }
 
-    /// 俯视小车线稿（车身 + 车窗 + 四轮）。
-    private var railCarIcon: some View {
-        let stroke = theme.text2Color
-        return ZStack {
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(stroke, lineWidth: 2).frame(width: 30, height: 54)
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(stroke, lineWidth: 1.5).frame(width: 16, height: 20).offset(y: -8)
-            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: -17, y: -16)
-            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: 17, y: -16)
-            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: -17, y: 16)
-            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: 17, y: 16)
+    /// 小车纵向位置：D 偏上（向前）、R 偏下（向后），P/N/未连接静态居中。
+    private var carAlignment: Alignment {
+        switch readbackLetter {
+        case "D": return .top
+        case "R": return .bottom
+        default: return .center
         }
     }
 
-    /// 点阵滑轨：D 点亮上方三点，R 点亮下方三点，其余灰点。
+    /// 轨道联动小车（白车俯视缩略图），随挡上下移动。
+    private var railCarThumb: some View {
+        Image(uiImage: UIImage(named: "car-y") ?? UIImage())
+            .resizable()
+            .scaledToFit()
+            .frame(height: 72)
+    }
+
+    /// 中间主车模：白色 21 款 Model Y 俯视图，随挡上下联动（D 前/上、R 后/下、静态回中）。
+    private var carStage: some View {
+        Image(uiImage: UIImage(named: "car-y") ?? UIImage())
+            .resizable()
+            .scaledToFit()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxHeight: .infinity, alignment: carAlignment)
+    }
+
+    /// 点阵网格：3 列 × 15 行贯穿；上段 D 色、下段 R 色，回读 D 实亮上段、回读 R 实亮下段，未连接上下段淡彩示意。
     private var railDots: some View {
-        let letter = readbackLetter
-        return VStack(spacing: 5) {
-            ForEach(0..<12, id: \.self) { i in
-                Circle()
-                    .frame(width: 4, height: 4)
-                    .foregroundColor(
-                        ((letter == "D" && i < 3) || (letter == "R" && i >= 9))
-                            ? (letter == "D" ? theme.accentColor : theme.blueColor)
-                            : theme.text3Color.opacity(0.5))
+        let rows = 15
+        return HStack(spacing: 12) {
+            ForEach(0..<3, id: \.self) { _ in
+                VStack(spacing: 9) {
+                    ForEach(0..<rows, id: \.self) { i in
+                        Circle()
+                            .frame(width: 3.5, height: 3.5)
+                            .foregroundColor(dotColor(i: i, rows: rows))
+                            .frame(maxHeight: .infinity)
+                    }
+                }
+                .frame(maxHeight: .infinity)
             }
         }
+        .frame(maxHeight: .infinity)
     }
 
-    /// 右侧点按列：保留直接点选切挡，与滑动挂挡并行可用。
+    /// 单点颜色：上段对应 D（accent），下段对应 R（blue）；回读到挡时对应段实亮，未连接时淡彩，中段灰。
+    private func dotColor(i: Int, rows: Int) -> Color {
+        let letter = readbackLetter
+        let upper = i < 5
+        let lower = i >= rows - 5
+        if letter == "D" { return upper ? theme.accentColor : theme.text3Color.opacity(0.45) }
+        if letter == "R" { return lower ? theme.blueColor : theme.text3Color.opacity(0.45) }
+        if upper { return theme.accentColor.opacity(0.18) }
+        if lower { return theme.blueColor.opacity(0.18) }
+        return theme.text3Color.opacity(0.45)
+    }
+
+    /// 上排点按列：四键横排，保留直接点选切挡，与滑动挂挡并行可用。
     private var sideColumn: some View {
-        VStack(spacing: 8) {
+        HStack(spacing: 10) {
             sideRow("D", 1, theme.accentColor, "前进")
             sideRow("R", 2, theme.blueColor, "倒车")
             sideRow("N", 4, theme.text2Color, "空挡")
@@ -2272,23 +2350,23 @@ struct DashProtoGearCard: View {
         return Button {
             if gearOn { onGear(code) }
         } label: {
-            HStack(spacing: 12) {
+            VStack(spacing: 3) {
                 Text(letter)
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .font(.system(size: 19, weight: .heavy, design: .rounded))
                     .foregroundColor(isActive ? Color.white : tint)
                 Text(desc)
-                    .font(.system(size: 12))
+                    .font(.system(size: 11))
                     .foregroundColor(isActive ? Color.white : theme.text3Color)
-                Spacer()
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .frame(height: 56)
+            .frame(maxWidth: .infinity)
             .background(fill, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.borderColor, lineWidth: 1))
         }
         .disabled(!gearOn)
         .opacity(gearOn ? 1 : 0.5)
     }
+
 }
 
 /// 电池 BMS 卡：SOC / 电压 / 电流 / 电池温。
