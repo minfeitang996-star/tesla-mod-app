@@ -1989,12 +1989,9 @@ struct DashProtoDashboard: View {
     var body: some View {
         VStack(spacing: 14) {
             header
-            Spacer(minLength: 12)
-            speedSection
-            Spacer(minLength: 12)
             DashProtoGearCard(theme: theme, client: client,
                               gearEnabled: gearEnabled, active: active, onGear: onGear)
-            Spacer(minLength: 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, 16)
         .padding(.top, 18)
@@ -2023,38 +2020,6 @@ struct DashProtoDashboard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var speedValue: Double? {
-        if let n = client.dict("perf")["speed"] as? NSNumber { return n.doubleValue }
-        if let n = client.status["speed"] as? NSNumber { return n.doubleValue }
-        return nil
-    }
-    private var speedText: String { speedValue.map { String(format: "%.0f", $0) } ?? "--" }
-    private var speedRatio: Double {
-        guard let s = speedValue else { return 0 }
-        return min(max(s / 200.0, 0), 1)
-    }
-
-    private var speedSection: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(speedText)
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(theme.textColor)
-                Text("km/h").font(.system(size: 14)).foregroundColor(theme.text2Color)
-            }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.card2Color).frame(height: 8)
-                    Capsule()
-                        .fill(LinearGradient(colors: [theme.accentColor, theme.blueColor],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(width: g.size.width * speedRatio, height: 8)
-                }
-            }
-            .frame(height: 8)
-        }
-    }
 }
 
 /// 卡片标题行：左标题，右侧小字附注。
