@@ -1875,21 +1875,106 @@ final class CANStream: NSObject, ObservableObject, URLSessionDataDelegate {
 /// 卡片内部、回执、NVS 记忆与既有指令一律不改。
 struct DashRootView: View {
     @ObservedObject var client: BoardClient
+    @AppStorage("dash_theme") private var themeID: String = "neon"
     @State private var tab = 0
+    @State private var barVisible = false
+    private var hideWork: DispatchWorkItem?
+
+    private var theme: DashTheme { DashThemes.theme(themeID) }
+    private let barHeight: CGFloat = 62
 
     var body: some View {
-        TabView(selection: $tab) {
-            DashView(client: client, standalone: true)
-                .tabItem { Label("仪表", systemImage: "gauge") }
-                .tag(0)
-            DashSettingsView(client: client, embedded: true, section: .features)
-                .tabItem { Label("功能", systemImage: "slider.horizontal.3") }
-                .tag(1)
-            DashSettingsView(client: client, embedded: true, section: .system)
-                .tabItem { Label("设置", systemImage: "gearshape") }
-                .tag(2)
+        ZStack {
+            theme.bgColor.ignoresSafeArea()
+
+            // 当前页面（三个页面内容与指令链路原样复用）
+            Group {
+                switch tab {
+                case 1:
+                    DashSettingsView(client: client, embedded: true, section: .features)
+                case 2:
+                    DashSettingsView(client: client, embedded: true, section: .system)
+                default:
+                    DashView(client: client, standalone: true)
+                }
+            }
+
+            // 底部常驻呼出热区：上滑呼出、下滑收起、点按切换。
+            VStack {
+                Spacer()
+                Color.clear
+                    .frame(height: 24)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 6)
+                            .onEnded { v in
+                                if v.translation.height < -6 { showBar() }
+                                else if v.translation.height > 6 { hideBar() }
+                            }
+                    )
+                    .onTapGesture { toggleBar() }
+            }
+
+            // 自定义底部栏：默认滑到屏外，呼出后上浮；片刻无操作自动收起。
+            VStack {
+                Spacer()
+                bottomBar
+                    .offset(y: barVisible ? 0 : barHeight + 60)
+                    .animation(.easeInOut(duration: 0.25), value: barVisible)
+            }
         }
         .preferredColorScheme(.dark)
+        .statusBarHidden(true)
+    }
+
+    private func showBar() {
+        barVisible = true
+        scheduleHide()
+    }
+
+    private func hideBar() {
+        barVisible = false
+        hideWork?.cancel()
+    }
+
+    private func toggleBar() {
+        barVisible ? hideBar() : showBar()
+    }
+
+    private func scheduleHide() {
+        hideWork?.cancel()
+        let work = DispatchWorkItem { barVisible = false }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            barButton(0, "仪表", "gauge")
+            barButton(1, "功能", "slider.horizontal.3")
+            barButton(2, "设置", "gearshape")
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(theme.cardColor.opacity(0.96))
+        .overlay(Rectangle().frame(height: 1).foregroundColor(theme.borderColor), alignment: .top)
+    }
+
+    private func barButton(_ i: Int, _ title: String, _ icon: String) -> some View {
+        let active = tab == i
+        return Button {
+            tab = i
+            showBar()
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 20))
+                Text(title).font(.system(size: 11))
+            }
+            .foregroundColor(active ? theme.accentColor : theme.text3Color)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+        }
     }
 }
 
@@ -1902,20 +1987,19 @@ struct DashProtoDashboard: View {
     var onGear: (Int) -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                header
-                speedSection
-                DashProtoGearCard(theme: theme, client: client,
-                                  gearEnabled: gearEnabled, active: active, onGear: onGear)
-                DashProtoBmsCard(theme: theme, client: client)
-                DashProtoTpmsCard(theme: theme, client: client)
-                DashProtoCanCard(theme: theme, client: client)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
-            .padding(.bottom, 28)
+        VStack(spacing: 14) {
+            header
+            Spacer(minLength: 12)
+            speedSection
+            Spacer(minLength: 12)
+            DashProtoGearCard(theme: theme, client: client,
+                              gearEnabled: gearEnabled, active: active, onGear: onGear)
+            Spacer(minLength: 12)
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 18)
+        .padding(.bottom, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
@@ -2074,13 +2158,11 @@ struct DashProtoGearCard: View {
                     }
                 }
             }
-            VStack(spacing: 10) {
-                gearBlock("P", 3, theme.red)
-                gearBlock("R", 2, theme.blueColor)
-                gearBlock("N", 4, theme.text3Color)
-                gearBlock("D", 1, theme.accentColor)
+            HStack(spacing: 14) {
+                gearRail
+                sideColumn
             }
-            .gesture(
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 24)
                     .onEnded { value in
                         guard canSlide else { return }
@@ -2092,6 +2174,19 @@ struct DashProtoGearCard: View {
                         onGear(dy < 0 ? 1 : 2)   // 上滑 D(1)，下滑 R(2)，与原车行驶模式条一致
                     }
             )
+            // 滑动挂挡可见引导：上滑 D、下滑 R；未连接时变淡。
+            HStack(spacing: 18) {
+                Label("上滑 D", systemImage: "chevron.up")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(theme.accentColor)
+                Label("下滑 R", systemImage: "chevron.down")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(theme.blueColor)
+                Text("在轨道上上下滑动")
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.text3Color)
+            }
+            .opacity(gearOn ? 1 : 0.5)
         }
         .padding(16)
         .background(theme.cardColor, in: RoundedRectangle(cornerRadius: 18))
@@ -2107,18 +2202,91 @@ struct DashProtoGearCard: View {
         }
     }
 
-    private func gearBlock(_ letter: String, _ code: Int, _ tint: Color) -> some View {
+    /// 原车风格竖滑动轨道：顶部 PRND 小字、当前挡大字母、俯视小车线稿、点阵滑轨、底部 P 长按。
+    private var gearRail: some View {
+        let letter = readbackLetter
+        let railColor: Color = (letter != nil) ? highlightFill(letter!) : theme.text3Color
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                ForEach(["P", "R", "N", "D"], id: \.self) { g in
+                    Text(g).font(.system(size: 10, weight: .semibold)).foregroundColor(theme.text3Color)
+                }
+            }
+            Text(letter ?? "—")
+                .font(.system(size: 34, weight: .heavy, design: .rounded))
+                .foregroundColor(railColor)
+            railCarIcon
+            railDots
+            Text("P").font(.system(size: 18, weight: .heavy)).foregroundColor(theme.red)
+            Text("长按").font(.system(size: 10)).foregroundColor(theme.text3Color)
+        }
+        .frame(width: 82, minHeight: 236)
+        .padding(.vertical, 14)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(theme.borderColor, lineWidth: 1))
+    }
+
+    /// 俯视小车线稿（车身 + 车窗 + 四轮）。
+    private var railCarIcon: some View {
+        let stroke = theme.text2Color
+        return ZStack {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(stroke, lineWidth: 2).frame(width: 30, height: 54)
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(stroke, lineWidth: 1.5).frame(width: 16, height: 20).offset(y: -8)
+            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: -17, y: -16)
+            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: 17, y: -16)
+            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: -17, y: 16)
+            RoundedRectangle(cornerRadius: 2).fill(stroke).frame(width: 4, height: 10).offset(x: 17, y: 16)
+        }
+    }
+
+    /// 点阵滑轨：D 点亮上方三点，R 点亮下方三点，其余灰点。
+    private var railDots: some View {
+        let letter = readbackLetter
+        return VStack(spacing: 5) {
+            ForEach(0..<12, id: \.self) { i in
+                let on: Bool
+                if letter == "D" { on = i < 3 }
+                else if letter == "R" { on = i >= 9 }
+                else { on = false }
+                Circle()
+                    .frame(width: 4, height: 4)
+                    .foregroundColor(on ? (letter == "D" ? theme.accentColor : theme.blueColor)
+                                          : theme.text3Color.opacity(0.5))
+            }
+        }
+    }
+
+    /// 右侧点按列：保留直接点选切挡，与滑动挂挡并行可用。
+    private var sideColumn: some View {
+        VStack(spacing: 8) {
+            sideRow("D", 1, theme.accentColor, "前进")
+            sideRow("R", 2, theme.blueColor, "倒车")
+            sideRow("N", 4, theme.text2Color, "空挡")
+            sideRow("P", 3, theme.red, "驻停")
+        }
+    }
+
+    private func sideRow(_ letter: String, _ code: Int, _ tint: Color, _ desc: String) -> some View {
         let isActive = readbackLetter == letter
         let fill: Color = isActive ? highlightFill(letter) : theme.card2Color
-        let fg: Color = isActive ? Color.white : (gearOn ? tint : theme.text3Color)
         return Button {
             if gearOn { onGear(code) }
         } label: {
-            Text(letter)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundColor(fg)
-                .frame(maxWidth: .infinity, minHeight: 58)
-                .background(fill, in: RoundedRectangle(cornerRadius: 14))
+            HStack(spacing: 12) {
+                Text(letter)
+                    .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    .foregroundColor(isActive ? Color.white : tint)
+                Text(desc)
+                    .font(.system(size: 12))
+                    .foregroundColor(isActive ? Color.white : theme.text3Color)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.borderColor, lineWidth: 1))
         }
         .disabled(!gearOn)
         .opacity(gearOn ? 1 : 0.5)

@@ -212,6 +212,9 @@ struct DashSettingsView: View {
                 boardCard
                 otaCard
                 diagCard
+                DashProtoBmsCard(theme: theme, client: client)
+                DashProtoTpmsCard(theme: theme, client: client)
+                DashProtoCanCard(theme: theme, client: client)
                 aboutCard
             case .all:
                 themeCard
@@ -223,6 +226,9 @@ struct DashSettingsView: View {
                 boardCard
                 diagCard
                 otaCard
+                DashProtoBmsCard(theme: theme, client: client)
+                DashProtoTpmsCard(theme: theme, client: client)
+                DashProtoCanCard(theme: theme, client: client)
                 aboutCard
             }
         }
