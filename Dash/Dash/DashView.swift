@@ -2117,7 +2117,7 @@ struct DashProtoGearCard: View {
             Text(letter)
                 .font(.system(size: 20, weight: .bold, design: .rounded))
                 .foregroundColor(fg)
-                .frame(maxWidth: .infinity, height: 58)
+                .frame(maxWidth: .infinity, minHeight: 58)
                 .background(fill, in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(!gearOn)
