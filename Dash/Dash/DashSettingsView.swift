@@ -1795,6 +1795,7 @@ struct AmbientCard: View {
     @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
     @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
+    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1864,6 +1865,31 @@ struct AmbientCard: View {
                         .buttonStyle(.plain)
                     }
                 }
+            }
+
+            Divider().background(theme.borderColor)
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("效果")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text(effectName)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 8) {
+                    effButton("静态", 0)
+                    effButton("呼吸", 1)
+                    effButton("彩虹", 2)
+                    effButton("流星", 3)
+                    effButton("渐变", 4)
+                }
+                Text("彩虹/渐变自动变色，此时颜色选档不生效；呼吸只调明暗。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Divider().background(theme.borderColor)
@@ -1980,6 +2006,26 @@ struct AmbientCard: View {
         .buttonStyle(.plain)
     }
 
+    private func effButton(_ title: String, _ e: Int) -> some View {
+        let on = ambEff == e
+        return Button {
+            ambEff = e
+            client.send("amb_eff", e)
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var palette: [Color] {
         [Color(red: 0.00, green: 0.59, blue: 1.00),   // 冰蓝
          Color(red: 1.00, green: 0.35, blue: 0.00),   // 橙焰
@@ -1990,6 +2036,10 @@ struct AmbientCard: View {
 
     private var colorName: String {
         ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(ambColor, 0), 4)]
+    }
+
+    private var effectName: String {
+        ["静态", "呼吸", "彩虹流水", "流星", "渐变"][min(max(ambEff, 0), 4)]
     }
 
     private var stateColor: Color {
@@ -2019,6 +2069,7 @@ struct AmbientCard: View {
         client.send("amb_color", ambColor)
         client.send("amb_brt", Int(ambBrt * 255))
         client.send("amb_spd", ambSpd)
+        client.send("amb_eff", ambEff)
         client.send("amb_cnt", ambCnt)
     }
 }
