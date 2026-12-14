@@ -193,6 +193,7 @@ struct DashSettingsView: View {
         .onChange(of: m4Rate) { _ in client.send("mm4_rate", m4Rate) }
         .onChange(of: ffRate) { _ in client.send("fog_rate_f", ffRate) }
         .onChange(of: rfRate) { _ in client.send("fog_rate_r", rfRate) }
+        .onChange(of: flashRate) { _ in client.send("flash_rate", flashRate) }
         .onChange(of: mxCfg) { _ in pushMultiCfg() }
     }
 
@@ -651,6 +652,8 @@ struct DashSettingsView: View {
         if ffr >= 0 && ffr <= 3, ffRate != ffr { ffRate = ffr }
         let frr = client.int("fog_rate_r")
         if frr >= 0 && frr <= 3, rfRate != frr { rfRate = frr }
+        let hr = client.int("flash_rate")
+        if hr >= 0 && hr <= 3, flashRate != hr { flashRate = hr }
     }
 
     // MARK: - 多功能（对标盒子）
@@ -792,6 +795,7 @@ struct DashSettingsView: View {
 
             mxToggle("AP 下远光常亮", "AP 激活时上推拨杆，远光长亮不用一直按住", $mxHighBeamOn)
             apHbReadRow
+            HighBeamRateRow(theme: theme, rate: $flashRate)
 
             Divider().background(theme.borderColor)
 
@@ -1633,6 +1637,51 @@ struct FogRateRow: View {
                 .foregroundColor(on ? theme.blueColor : theme.text2Color)
                 .overlay(RoundedRectangle(cornerRadius: 10)
                             .stroke(on ? theme.blueColor : theme.borderColor, lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 远光快闪四档节奏行（v2.56 补回）
+
+/// 远光快闪点射四档节奏选择行。独立子视图，按钮修饰链隔离在内部，不进父页 TupleView 泛型链。
+struct HighBeamRateRow: View {
+    let theme: DashTheme
+    @Binding var rate: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("点射节奏")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.textColor)
+            Spacer(minLength: 6)
+            Text("舒缓 / 标准 / 快速 / 极速")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+        }
+        HStack(spacing: 8) {
+            rateButton(0, "舒缓")
+            rateButton(1, "标准")
+            rateButton(2, "快速")
+            rateButton(3, "极速")
+        }
+    }
+
+    private func rateButton(_ v: Int, _ title: String) -> some View {
+        let on = rate == v
+        return Button {
+            guard rate != v else { return }
+            rate = v
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor, lineWidth: on ? 2 : 1))
         }
         .buttonStyle(.plain)
     }

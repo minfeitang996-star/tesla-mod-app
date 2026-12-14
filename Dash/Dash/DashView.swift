@@ -2259,13 +2259,41 @@ struct DashProtoGearCard: View {
             .frame(height: 72)
     }
 
-    /// 中间主车模：白色 21 款 Model Y 俯视图，随挡上下联动（D 前/上、R 后/下、静态回中）。
+    /// 是否用斜侧 3/4 车模（P/D）；N/R 回正为正俯视。
+    private var useSideCar: Bool {
+        readbackLetter == "P" || readbackLetter == "D"
+    }
+    /// 车身前后轻微位姿：D 靠前(上)、R 靠后(下)，P/N 回中。
+    private var bodyOffsetY: CGFloat {
+        switch readbackLetter {
+        case "D": return -8
+        case "R": return 8
+        default: return 0
+        }
+    }
+    /// P 档驻车轻微下沉；其余保持原比例。
+    private var bodyScale: CGFloat {
+        readbackLetter == "P" ? 0.985 : 1.0
+    }
+
+    /// 中间主车模：P/D 斜侧 3/4 视角，N/R 正俯视；挂挡交叉淡入 + 轻微位姿联动。
     private var carStage: some View {
-        Image(uiImage: UIImage(named: "car-y") ?? UIImage())
-            .resizable()
-            .scaledToFit()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .frame(maxHeight: .infinity, alignment: carAlignment)
+        ZStack {
+            Image(uiImage: UIImage(named: "car-y") ?? UIImage())
+                .resizable()
+                .scaledToFit()
+                .opacity(useSideCar ? 0 : 1)
+            Image(uiImage: UIImage(named: "car-side") ?? UIImage())
+                .resizable()
+                .scaledToFit()
+                .opacity(useSideCar ? 1 : 0)
+            CarMotionOverlay(letter: readbackLetter, theme: theme)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxHeight: .infinity, alignment: carAlignment)
+        .offset(y: bodyOffsetY)
+        .scaleEffect(bodyScale)
+        .animation(.easeInOut(duration: 0.25), value: readbackLetter)
     }
 
     /// 点阵网格：3 列 × 15 行贯穿；上段 D 色、下段 R 色，回读 D 实亮上段、回读 R 实亮下段，未连接上下段淡彩示意。
@@ -2332,6 +2360,53 @@ struct DashProtoGearCard: View {
         .opacity(gearOn ? 1 : 0.5)
     }
 
+}
+/// 车模挡位反馈叠加层：P 红尾灯、D 车头光带、R 倒车灯 + 雷达弧；坐标按车身百分比，上车后对位微调。
+private struct CarMotionOverlay: View {
+    let letter: String?
+    let theme: DashTheme
+
+    private var tailOn: Bool { letter == "P" || letter == "R" }
+    private var reverseOn: Bool { letter == "R" }
+    private var headOn: Bool { letter == "D" }
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            ZStack {
+                if headOn {
+                    lampBar(w * 0.12, h * 0.10, theme.accentColor)
+                        .position(x: w * 0.22, y: h * 0.18)
+                    lampBar(w * 0.12, h * 0.10, theme.accentColor)
+                        .position(x: w * 0.78, y: h * 0.18)
+                }
+                if tailOn {
+                    lampBar(w * 0.12, h * 0.09, theme.red)
+                        .position(x: w * 0.22, y: h * 0.88)
+                    lampBar(w * 0.12, h * 0.09, theme.red)
+                        .position(x: w * 0.78, y: h * 0.88)
+                }
+                if reverseOn {
+                    lampBar(w * 0.34, h * 0.05, theme.blueColor)
+                        .position(x: w * 0.5, y: h * 0.94)
+                    ForEach(1...3, id: \.self) { r in
+                        Circle()
+                            .stroke(theme.blueColor.opacity(0.55 - Double(r) * 0.13), lineWidth: 1.5)
+                            .frame(width: w * CGFloat(r) * 0.5, height: h * CGFloat(r) * 0.16)
+                            .position(x: w * 0.5, y: h * 1.02)
+                    }
+                }
+            }
+        }
+    }
+
+    private func lampBar(_ width: CGFloat, _ height: CGFloat, _ color: Color) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: height / 2).fill(color).blur(radius: 5)
+            RoundedRectangle(cornerRadius: height / 2).fill(color.opacity(0.9))
+        }
+        .frame(width: width, height: height)
+    }
 }
 
 /// 电池 BMS 卡：SOC / 电压 / 电流 / 电池温。

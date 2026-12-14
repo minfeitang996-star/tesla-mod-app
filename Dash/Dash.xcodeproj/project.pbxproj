@@ -15,6 +15,7 @@
 		AA000000000000000000002A /* DashTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001A /* DashTheme.swift */; };
 		AA000000000000000000002B /* DashSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001B /* DashSettingsView.swift */; };
 		AA000000000000000000002C /* car-y.png in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001C /* car-y.png */; };
+		AA000000000000000000002D /* car-side.png in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001D /* car-side.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +30,7 @@
 		AA000000000000000000001A /* DashTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashTheme.swift; sourceTree = "<group>"; };
 		AA000000000000000000001B /* DashSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashSettingsView.swift; sourceTree = "<group>"; };
 		AA000000000000000000001C /* car-y.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = car-y.png; sourceTree = "<group>"; };
+		AA000000000000000000001D /* car-side.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = car-side.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -71,6 +73,7 @@
 				AA0000000000000000000019 /* Dash.entitlements */,
 				AA0000000000000000000016 /* Info.plist */,
 				AA000000000000000000001C /* car-y.png */,
+				AA000000000000000000001D /* car-side.png */,
 			);
 			path = Dash;
 			sourceTree = "<group>";
@@ -135,6 +138,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA000000000000000000002C /* car-y.png in Resources */,
+				AA000000000000000000002D /* car-side.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -213,7 +217,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Dash/Info.plist;
@@ -222,7 +226,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.55;
+				MARKETING_VERSION = 2.56;
 				PRODUCT_BUNDLE_IDENTIFIER = com.teslamod.dash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -235,7 +239,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Dash/Info.plist;
@@ -244,7 +248,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.55;
+				MARKETING_VERSION = 2.56;
 				PRODUCT_BUNDLE_IDENTIFIER = com.teslamod.dash;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
