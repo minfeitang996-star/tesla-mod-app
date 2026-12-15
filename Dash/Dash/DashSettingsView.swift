@@ -207,7 +207,6 @@ struct DashSettingsView: View {
                 nagCard
                 mmCard
                 multiCard
-                ambCard
             case .system:
                 themeCard
                 boardCard
@@ -223,7 +222,6 @@ struct DashSettingsView: View {
                 nagCard
                 mmCard
                 multiCard
-                ambCard
                 boardCard
                 diagCard
                 otaCard
@@ -1796,6 +1794,11 @@ struct AmbientCard: View {
     @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
     @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变
+    // [v15.04] 新增：开门动作 / 开门常亮色 / 跟门延时 / 左右分界（既有状态与指令不动）
+    @AppStorage("amb_dact") private var ambDact = 0        // 0 不动作 1 迎宾流水 2 开门常亮
+    @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..4
+    @AppStorage("amb_doff") private var ambDoff = 3         // 跟门模式门全关后延时秒数 1..30
+    @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1983,7 +1986,134 @@ struct AmbientCard: View {
                     .foregroundColor(theme.text2Color)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider().background(theme.borderColor)
+
+            doorSection
         }
+    }
+
+    // [v15.04] 开门联动子视图（独立抽取，避免整页泛型树过深触发闪退；既有卡片一律不动）
+    private var doorSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("开门时")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text(dactName)
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 8) {
+                    dactButton("不动作", 0)
+                    dactButton("迎宾流水", 1)
+                    dactButton("开门常亮", 2)
+                }
+                Text("不动作：开门保持当前颜色与效果，不熄灯、不切流水。迎宾流水：开门走一段追光。开门常亮：开门期间用下面选的颜色常亮。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if ambDact == 2 {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("开门常亮色")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text(colorName(for: ambDcolor))
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                HStack(spacing: 10) {
+                    ForEach(0..<5, id: \.self) { i in
+                        Button {
+                            ambDcolor = i
+                            client.send("amb_dcolor", i)
+                        } label: {
+                            Circle()
+                                .fill(palette[i])
+                                .frame(width: 30, height: 30)
+                                .overlay(Circle().stroke(ambDcolor == i ? theme.textColor : theme.borderColor,
+                                                         lineWidth: ambDcolor == i ? 2 : 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text("关门延时")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                    .frame(width: 54, alignment: .leading)
+                Stepper(value: Binding(get: { Double(ambDoff) },
+                                       set: { ambDoff = Int($0.rounded()); client.send("amb_doff", ambDoff) }),
+                        in: 1...30, step: 1) {
+                    Text("")
+                }
+                .tint(theme.accentColor)
+                Text("\(ambDoff) 秒")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(theme.text2Color)
+                    .frame(width: 48, alignment: .trailing)
+            }
+
+            HStack(spacing: 8) {
+                Text("左右分界")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.textColor)
+                    .frame(width: 54, alignment: .leading)
+                TextField("0 自动", value: $ambSplit, format: .number)
+                    .keyboardType(.numberPad)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundColor(theme.textColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
+                Button("写入") { client.send("amb_split", ambSplit) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(theme.bgColor)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(theme.accentColor, in: Capsule())
+            }
+            Text("分界珠号：左段从 0 到分界前一颗，右段从分界到末尾；填 0 自动取半数。转向 / 盲区只闪对应那一段。")
+                .font(.system(size: 11))
+                .foregroundColor(theme.text3Color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func dactButton(_ title: String, _ a: Int) -> some View {
+        let on = ambDact == a
+        return Button {
+            ambDact = a
+            client.send("amb_dact", a)
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func colorName(for c: Int) -> String {
+        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(c, 0), 4)]
+    }
+
+    private var dactName: String {
+        ["不动作", "迎宾流水", "开门常亮"][min(max(ambDact, 0), 2)]
     }
 
     private func modeButton(_ title: String, _ m: Int) -> some View {
@@ -2071,5 +2201,9 @@ struct AmbientCard: View {
         client.send("amb_spd", ambSpd)
         client.send("amb_eff", ambEff)
         client.send("amb_cnt", ambCnt)
+        client.send("amb_dact", ambDact)
+        client.send("amb_dcolor", ambDcolor)
+        client.send("amb_doff", ambDoff)
+        client.send("amb_split", ambSplit)
     }
 }

@@ -1873,6 +1873,24 @@ final class CANStream: NSObject, ObservableObject, URLSessionDataDelegate {
 /// 底部三 Tab：仪表 / 功能 / 设置。
 /// 功能、设置各持有一份 DashSettingsView（@AppStorage 持久化共享，下发幂等），
 /// 卡片内部、回执、NVS 记忆与既有指令一律不改。
+/// [v15.04] 氛围灯独立页：第四个 Tab，复用既有 AmbientCard，链路 / 回执 / NVS 一律不改。
+struct DashAmbientView: View {
+    @ObservedObject var client: BoardClient
+    @AppStorage("dash_theme") private var themeID: String = "neon"
+    private var theme: DashTheme { DashThemes.theme(themeID) }
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 14) {
+                AmbientCard(theme: theme, client: client)
+            }
+            .padding(16)
+        }
+        .background(theme.bgColor.ignoresSafeArea())
+    }
+}
+
+
 struct DashRootView: View {
     @ObservedObject var client: BoardClient
     @AppStorage("dash_theme") private var themeID: String = "neon"
@@ -1894,6 +1912,8 @@ struct DashRootView: View {
                     DashSettingsView(client: client, embedded: true, section: .features)
                 case 2:
                     DashSettingsView(client: client, embedded: true, section: .system)
+                case 3:
+                    DashAmbientView(client: client)
                 default:
                     DashView(client: client, standalone: true)
                 }
@@ -1953,6 +1973,7 @@ struct DashRootView: View {
             barButton(0, "仪表", "gauge")
             barButton(1, "功能", "slider.horizontal.3")
             barButton(2, "设置", "gearshape")
+            barButton(3, "氛围灯", "sparkles")
         }
         .padding(.top, 8)
         .padding(.bottom, 8)
