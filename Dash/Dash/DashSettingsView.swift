@@ -1935,14 +1935,17 @@ struct AmbientCard: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.textColor)
                         .frame(width: 54, alignment: .leading)
-                    TextField("360", text: Binding(get: { cntText.isEmpty ? String(ambCnt) : cntText }, set: { cntText = $0 }))
+                    TextField("360", text: $cntText)
                         .keyboardType(.numberPad)
                         .font(.system(size: 13, design: .monospaced))
                         .foregroundColor(theme.textColor)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 7)
                         .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
-                    Button("写入") { if let v = Int(cntText.trimmingCharacters(in: .whitespacesAndNewlines)), v >= 1, v <= 500 { ambCnt = v; cntText = String(v); client.send("amb_cnt", ambCnt) } }
+                    Button("写入") {
+                        let digits = cntText.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0.isNumber }
+                        if let v = Int(digits), v >= 1, v <= 500 { ambCnt = v; cntText = String(v); client.send("amb_cnt", ambCnt) }
+                    }
                         .buttonStyle(.plain)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(theme.bgColor)
@@ -2068,14 +2071,17 @@ struct AmbientCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(theme.textColor)
                     .frame(width: 54, alignment: .leading)
-                TextField("0 自动", text: Binding(get: { splitText.isEmpty ? String(ambSplit) : splitText }, set: { splitText = $0 }))
+                TextField("0 自动", text: $splitText)
                     .keyboardType(.numberPad)
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor(theme.textColor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 9))
-                Button("写入") { if let v = Int(splitText.trimmingCharacters(in: .whitespacesAndNewlines)), v >= 0, v <= 500 { ambSplit = v; splitText = String(v); client.send("amb_split", ambSplit) } }
+                Button("写入") {
+                    let digits = splitText.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0.isNumber }
+                    if let v = Int(digits), v >= 0, v <= 500 { ambSplit = v; splitText = String(v); client.send("amb_split", ambSplit) }
+                }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(theme.bgColor)
@@ -2087,6 +2093,10 @@ struct AmbientCard: View {
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear {
+            if cntText.isEmpty { cntText = String(ambCnt) }
+            if splitText.isEmpty { splitText = String(ambSplit) }
         }
     }
 
