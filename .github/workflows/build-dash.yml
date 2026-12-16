@@ -10,6 +10,7 @@ on:
 
 jobs:
   build:
+    # macos-14 镜像池更大，缓解 macos-15 排队
     runs-on: macos-14
     steps:
       - name: Checkout
