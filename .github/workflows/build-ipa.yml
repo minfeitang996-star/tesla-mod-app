@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
+    paths:
+      - 'TeslaMod/**'
+      - 'TeslaMod.xcodeproj/**'
+      - '.github/workflows/build-ipa.yml'
 
 jobs:
   build:
