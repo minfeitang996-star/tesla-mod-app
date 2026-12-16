@@ -1802,6 +1802,17 @@ struct AmbientCard: View {
     @State private var cntText = ""
     @State private var splitText = ""
 
+    // v2.61 只读回读板子实际存的珠数 / 分界，便于在车上判断下发是否到位（不覆盖本地值）
+    private var ambBoard: [String: Any] { client.dict("amb") }
+    private var boardCntText: String {
+        guard client.reachable, let n = ambBoard["cnt"] as? NSNumber else { return "--" }
+        return "\(n.intValue)"
+    }
+    private var boardSplitText: String {
+        guard client.reachable, let n = ambBoard["split"] as? NSNumber else { return "--" }
+        return n.intValue == 0 ? "半数" : "\(n.intValue)"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: Binding(get: { ambOn }, set: { v in
@@ -2089,6 +2100,9 @@ struct AmbientCard: View {
                     .padding(.vertical, 7)
                     .background(theme.accentColor, in: Capsule())
             }
+            Text("板子实际：珠数 \(boardCntText) · 分界 \(boardSplitText)")
+                .font(.system(size: 10))
+                .foregroundColor(theme.text3Color)
             Text("分界珠号：左段从 0 到分界前一颗，右段从分界到末尾；填 0 自动取半数。转向 / 盲区只闪对应那一段。")
                 .font(.system(size: 11))
                 .foregroundColor(theme.text3Color)

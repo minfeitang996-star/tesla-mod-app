@@ -1895,7 +1895,8 @@ struct DashRootView: View {
     @ObservedObject var client: BoardClient
     @AppStorage("dash_theme") private var themeID: String = "neon"
     @State private var tab = 0
-    @State private var barVisible = false
+    // v2.61：底部四栏常驻贴底，不再上滑呼出 / 自动收起（页面与指令链路不变）
+    @State private var barVisible = true
     @State private var hideWork: DispatchWorkItem?
 
     private var theme: DashTheme { DashThemes.theme(themeID) }
@@ -1918,8 +1919,9 @@ struct DashRootView: View {
                     DashView(client: client, standalone: true)
                 }
             }
+            .padding(.bottom, barHeight)
 
-            // 底部常驻呼出热区：上滑呼出、下滑收起、点按切换。
+            // 页面底部避让区（常驻栏上方）；手势保留，不再收起底栏。
             VStack {
                 Spacer()
                 Color.clear
@@ -1935,11 +1937,11 @@ struct DashRootView: View {
                     .onTapGesture { toggleBar() }
             }
 
-            // 自定义底部栏：默认滑到屏外，呼出后上浮；片刻无操作自动收起。
+            // 自定义底部栏：v2.61 起常驻贴底。
             VStack {
                 Spacer()
                 bottomBar
-                    .offset(y: barVisible ? 0 : barHeight + 60)
+                    .offset(y: 0)
                     .animation(.easeInOut(duration: 0.25), value: barVisible)
             }
         }
@@ -1949,7 +1951,7 @@ struct DashRootView: View {
 
     private func showBar() {
         barVisible = true
-        scheduleHide()
+        // v2.61：常驻，不再自动计时收起
     }
 
     private func hideBar() {
