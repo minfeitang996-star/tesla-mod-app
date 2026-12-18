@@ -1789,14 +1789,14 @@ struct AmbientCard: View {
 
     @AppStorage("amb_on") private var ambOn = true
     @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
-    @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿
+    @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿 5 纯红 6 明黄 7 青蓝 8 粉红 9 湖蓝
     @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
     @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
-    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变
+    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪
     // [v15.04] 新增：开门动作 / 开门常亮色 / 跟门延时 / 左右分界（既有状态与指令不动）
     @AppStorage("amb_dact") private var ambDact = 0        // 0 不动作 1 迎宾流水 2 开门常亮
-    @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..4
+    @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..9
     @AppStorage("amb_doff") private var ambDoff = 3         // 跟门模式门全关后延时秒数 1..30
     @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
     @State private var cntText = ""
@@ -1867,7 +1867,7 @@ struct AmbientCard: View {
                         .foregroundColor(theme.text3Color)
                 }
                 HStack(spacing: 10) {
-                    ForEach(0..<5, id: \.self) { i in
+                    ForEach(0..<10, id: \.self) { i in
                         Button {
                             ambColor = i
                             client.send("amb_color", i)
@@ -1901,6 +1901,10 @@ struct AmbientCard: View {
                     effButton("彩虹", 2)
                     effButton("流星", 3)
                     effButton("渐变", 4)
+                    effButton("跑马", 5)
+                    effButton("爆闪", 6)
+                    effButton("往返", 7)
+                    effButton("波浪", 8)
                 }
                 Text("彩虹/渐变自动变色，此时颜色选档不生效；呼吸只调明暗。")
                     .font(.system(size: 11))
@@ -2044,7 +2048,7 @@ struct AmbientCard: View {
                         .foregroundColor(theme.text3Color)
                 }
                 HStack(spacing: 10) {
-                    ForEach(0..<5, id: \.self) { i in
+                    ForEach(0..<10, id: \.self) { i in
                         Button {
                             ambDcolor = i
                             client.send("amb_dcolor", i)
@@ -2135,7 +2139,7 @@ struct AmbientCard: View {
     }
 
     private func colorName(for c: Int) -> String {
-        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(c, 0), 4)]
+        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿", "纯红", "明黄", "青蓝", "粉红", "湖蓝"][min(max(c, 0), 9)]
     }
 
     private var dactName: String {
@@ -2187,15 +2191,20 @@ struct AmbientCard: View {
          Color(red: 1.00, green: 0.35, blue: 0.00),   // 橙焰
          Color(red: 0.55, green: 0.00, blue: 1.00),   // 紫电
          Color.white,                                  // 正白
-         Color(red: 0.00, green: 1.00, blue: 0.47)]   // 霓虹绿
+         Color(red: 0.00, green: 1.00, blue: 0.47),   // 霓虹绿
+         Color(red: 1.00, green: 0.00, blue: 0.00),   // 纯红（转向灯同款）
+         Color(red: 1.00, green: 0.82, blue: 0.00),   // 明黄
+         Color(red: 0.00, green: 1.00, blue: 1.00),   // 青蓝
+         Color(red: 1.00, green: 0.24, blue: 0.71),   // 粉红
+         Color(red: 0.12, green: 0.67, blue: 1.00)]   // 湖蓝
     }
 
     private var colorName: String {
-        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿"][min(max(ambColor, 0), 4)]
+        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿", "纯红", "明黄", "青蓝", "粉红", "湖蓝"][min(max(ambColor, 0), 9)]
     }
 
     private var effectName: String {
-        ["静态", "呼吸", "彩虹流水", "流星", "渐变"][min(max(ambEff, 0), 4)]
+        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪"][min(max(ambEff, 0), 8)]
     }
 
     private var stateColor: Color {
