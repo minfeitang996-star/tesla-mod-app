@@ -163,6 +163,10 @@ final class BoardClient: ObservableObject {
     @Published var otaHttpStatus = 0
     @Published var otaBoardReply = ""
 
+    /// 板载内部温度（℃）：固件 web_dashboard.cpp 上报 `chip_temp_c`，读不到返回 nil。
+    /// 纯只读新增，不改既有状态取值链路。
+    var chipTemp: Double? { double("chip_temp_c") }
+
     /// v2.12：板子自己报的固件版本（固件 v13.x 起 /api/status 带 fw_version / fw_build）
     var boardFwVersion: String? { string("fw_version") }
     var boardFwBuild: String? { string("fw_build") }

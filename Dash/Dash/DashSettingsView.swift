@@ -1783,6 +1783,40 @@ struct M4MassageRow: View {
 /// 独立子视图：开关 / 模式 / 颜色 / 亮度 / 速度 / 测试的视图树全关在这里，
 /// 父设置页只留一行 AmbientCard(...)，避免整页泛型树过深触发 v2.42 / v2.44 那种启动闪退。
 /// 灯带：5V 独立供电 + 一根信号（GPIO18）+ 共地；四门并联同色。
+
+/// 效果大类（二级菜单）：静态常亮 / 呼吸 / 渐变 / 流水追逐。
+/// 固件 v15.10 效果索引 0..8；爆闪 6、波浪 8 固件保留，菜单不展示。
+private enum AmbGroup: String, CaseIterable {
+    case `static`, breath, gradient, chase
+
+    var title: String {
+        switch self {
+        case .static: return "静态常亮"
+        case .breath: return "呼吸"
+        case .gradient: return "渐变"
+        case .chase: return "流水追逐"
+        }
+    }
+
+    var effects: [Int] {
+        switch self {
+        case .static: return [0]
+        case .breath: return [1]
+        case .gradient: return [4]
+        case .chase: return [2, 3, 5, 7]
+        }
+    }
+
+    init(of eff: Int) {
+        switch eff {
+        case 0: self = .static
+        case 1: self = .breath
+        case 4: self = .gradient
+        default: self = .chase
+        }
+    }
+}
+
 struct AmbientCard: View {
     let theme: DashTheme
     @ObservedObject var client: BoardClient
@@ -1801,6 +1835,8 @@ struct AmbientCard: View {
     @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
     @State private var cntText = ""
     @State private var splitText = ""
+    // 效果大类选择（二级菜单）；默认归到当前效果所在大类，不改变既有 ambEff 取值
+    @State private var ambGroup: AmbGroup = AmbGroup(of: 0)
 
     // v2.61 只读回读板子实际存的珠数 / 分界，便于在车上判断下发是否到位（不覆盖本地值）
     private var ambBoard: [String: Any] { client.dict("amb") }
@@ -1895,16 +1931,17 @@ struct AmbientCard: View {
                         .font(.system(size: 11))
                         .foregroundColor(theme.text3Color)
                 }
+                // 大类选择：静态常亮 / 呼吸 / 渐变 / 流水追逐
                 HStack(spacing: 8) {
-                    effButton("静态", 0)
-                    effButton("呼吸", 1)
-                    effButton("彩虹", 2)
-                    effButton("流星", 3)
-                    effButton("渐变", 4)
-                    effButton("跑马", 5)
-                    effButton("爆闪", 6)
-                    effButton("往返", 7)
-                    effButton("波浪", 8)
+                    ForEach(AmbGroup.allCases, id: \.self) { g in
+                        groupButton(g)
+                    }
+                }
+                // 二级变体网格（爆闪 6 / 波浪 8 固件保留，菜单不展示）
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    ForEach(ambGroup.effects, id: \.self) { e in
+                        effectCell(e)
+                    }
                 }
                 Text("彩虹/渐变自动变色，此时颜色选档不生效；呼吸只调明暗。")
                     .font(.system(size: 11))
@@ -2011,6 +2048,7 @@ struct AmbientCard: View {
 
             doorSection
         }
+        .onAppear { ambGroup = AmbGroup(of: ambEff) }
     }
 
     // [v15.04] 开门联动子视图（独立抽取，避免整页泛型树过深触发闪退；既有卡片一律不动）
@@ -2186,6 +2224,53 @@ struct AmbientCard: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - 效果大类 / 二级变体（纯新增，既有 ambEff 取值与下发链路不动）
+
+    private func groupButton(_ g: AmbGroup) -> some View {
+        let on = ambGroup == g
+        return Button {
+            ambGroup = g
+        } label: {
+            Text(g.title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 11))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 11)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func effectCell(_ e: Int) -> some View {
+        let on = ambEff == e
+        return Button {
+            ambEff = e
+            ambGroup = AmbGroup(of: e)
+            client.send("amb_eff", e)
+        } label: {
+            VStack(spacing: 4) {
+                Text(effectName(for: e))
+                    .font(.system(size: 12.5, weight: .semibold))
+                Text("索引 \(e)")
+                    .font(.system(size: 10))
+                    .foregroundColor(theme.text3Color)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(on ? theme.accentColor.opacity(0.10) : theme.card2Color,
+                        in: RoundedRectangle(cornerRadius: 13))
+            .foregroundColor(on ? theme.accentColor : theme.text2Color)
+            .overlay(RoundedRectangle(cornerRadius: 13)
+                        .stroke(on ? theme.accentColor : theme.borderColor,
+                                lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var palette: [Color] {
         [Color(red: 0.00, green: 0.59, blue: 1.00),   // 冰蓝
          Color(red: 1.00, green: 0.35, blue: 0.00),   // 橙焰
@@ -2203,9 +2288,11 @@ struct AmbientCard: View {
         ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿", "纯红", "明黄", "青蓝", "粉红", "湖蓝"][min(max(ambColor, 0), 9)]
     }
 
-    private var effectName: String {
-        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪"][min(max(ambEff, 0), 8)]
+    private func effectName(for e: Int) -> String {
+        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪"][min(max(e, 0), 8)]
     }
+
+    private var effectName: String { effectName(for: ambEff) }
 
     private var stateColor: Color {
         guard client.reachable else { return theme.text3Color }

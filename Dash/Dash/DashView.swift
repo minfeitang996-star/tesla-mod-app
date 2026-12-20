@@ -2023,24 +2023,54 @@ struct DashProtoDashboard: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("车控仪表")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textColor)
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(client.reachable ? theme.accentColor : theme.red)
-                    .frame(width: 8, height: 8)
-                Text(client.reachable ? "已连接" : "未连接")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.text2Color)
-                Text("·").foregroundColor(theme.text3Color)
-                Text(client.host).font(.system(size: 13)).foregroundColor(theme.text2Color)
-                Text("·").foregroundColor(theme.text3Color)
-                Text("9/10 Vehicle CAN").font(.system(size: 13)).foregroundColor(theme.text3Color)
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("车控仪表")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.textColor)
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(client.reachable ? theme.accentColor : theme.red)
+                        .frame(width: 8, height: 8)
+                    Text(client.reachable ? "已连接" : "未连接")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.text2Color)
+                    Text("·").foregroundColor(theme.text3Color)
+                    Text(client.host).font(.system(size: 13)).foregroundColor(theme.text2Color)
+                    Text("·").foregroundColor(theme.text3Color)
+                    Text("9/10 Vehicle CAN").font(.system(size: 13)).foregroundColor(theme.text3Color)
+                }
             }
+            Spacer(minLength: 8)
+            chipTempPill
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 板载温度胶囊：标题栏右上角；≥75℃ 红、≥60℃ 黄、其余主题绿，读不到显示 --。纯新增，不动既有标题/连接行。
+    private var chipTempText: String {
+        guard let t = client.chipTemp else { return "--" }
+        return String(format: "%.1f℃", t)
+    }
+
+    private var chipTempColor: Color {
+        guard let t = client.chipTemp else { return theme.text3Color }
+        if t >= 75 { return theme.red }
+        if t >= 60 { return theme.yellow }
+        return theme.accentColor
+    }
+
+    private var chipTempPill: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "thermometer")
+                .font(.system(size: 12, weight: .semibold))
+            Text(chipTempText)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+        }
+        .foregroundColor(chipTempColor)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .background(theme.card2Color, in: RoundedRectangle(cornerRadius: 13))
+        .overlay(RoundedRectangle(cornerRadius: 13).stroke(theme.borderColor, lineWidth: 1))
     }
 
 }
