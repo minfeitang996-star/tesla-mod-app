@@ -1785,7 +1785,7 @@ struct M4MassageRow: View {
 /// 灯带：5V 独立供电 + 一根信号（GPIO18）+ 共地；四门并联同色。
 
 /// 效果大类（二级菜单）：静态常亮 / 呼吸 / 渐变 / 流水追逐。
-/// 固件 v15.10 效果索引 0..8；爆闪 6、波浪 8 固件保留，菜单不展示。
+/// 固件 v15.11 效果索引 0..16；爆闪 6、波浪 8 固件保留，菜单不展示。
 private enum AmbGroup: String, CaseIterable {
     case `static`, breath, gradient, chase
 
@@ -1802,8 +1802,8 @@ private enum AmbGroup: String, CaseIterable {
         switch self {
         case .static: return [0]
         case .breath: return [1]
-        case .gradient: return [4]
-        case .chase: return [2, 3, 5, 7]
+        case .gradient: return [4, 9, 10, 11, 12]
+        case .chase: return [2, 3, 5, 7, 13, 14, 15, 16]
         }
     }
 
@@ -1811,7 +1811,7 @@ private enum AmbGroup: String, CaseIterable {
         switch eff {
         case 0: self = .static
         case 1: self = .breath
-        case 4: self = .gradient
+        case 4, 9, 10, 11, 12: self = .gradient
         default: self = .chase
         }
     }
@@ -1827,7 +1827,7 @@ struct AmbientCard: View {
     @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
     @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
-    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪
+    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪 9双色 10三色 11彩虹渐变 12暖色 13单向 14往返 15拖尾 16对撞
     // [v15.04] 新增：开门动作 / 开门常亮色 / 跟门延时 / 左右分界（既有状态与指令不动）
     @AppStorage("amb_dact") private var ambDact = 0        // 0 不动作 1 迎宾流水 2 开门常亮
     @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..9
@@ -2289,7 +2289,7 @@ struct AmbientCard: View {
     }
 
     private func effectName(for e: Int) -> String {
-        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪"][min(max(e, 0), 8)]
+        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪", "双色过渡", "三色循环", "彩虹渐变", "暖色渐变", "单向流水", "往返流水", "追光拖尾", "对撞流水"][min(max(e, 0), 16)]
     }
 
     private var effectName: String { effectName(for: ambEff) }
