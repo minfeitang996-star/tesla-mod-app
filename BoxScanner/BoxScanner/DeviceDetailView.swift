@@ -10,6 +10,7 @@ struct DeviceDetailView: View {
     @ObservedObject var ble: BleManager
     @ObservedObject var device: DiscoveredDevice
     @State private var writeHex: String = ""
+    @State private var noteText: String = ""
 
     var body: some View {
         List {
@@ -22,6 +23,24 @@ struct DeviceDetailView: View {
                     ble.connectedId == device.id ? ble.disconnect(device) : ble.connect(device)
                 } label: {
                     Label(ble.connectedId == device.id ? "断开连接" : "连接", systemImage: "link")
+                }
+            }
+
+            Section("备注（已知设备标掉，沉底不干扰）") {
+                TextField("例如：左前副盒 / 蓝牙耳机", text: $noteText)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Button("保存备注") { ble.setNote(noteText, for: device.id) }
+                    Spacer()
+                    if ble.note(for: device.id) != nil {
+                        Button("清除备注", role: .destructive) {
+                            noteText = ""
+                            ble.setNote(nil, for: device.id)
+                        }
+                    }
+                }
+                if let n = ble.note(for: device.id) {
+                    Text("已备注：\(n)").font(.caption2).foregroundColor(.secondary)
                 }
             }
 
@@ -51,6 +70,7 @@ struct DeviceDetailView: View {
             }
         }
         .navigationTitle("外设详情")
+        .onAppear { noteText = ble.note(for: device.id) ?? "" }
     }
 
     private func row(_ k: String, _ v: String) -> some View {

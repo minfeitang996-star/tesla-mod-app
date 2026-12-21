@@ -38,6 +38,11 @@ final class DiscoveredDevice: Identifiable, ObservableObject {
         if let n = advData[CBAdvertisementDataLocalNameKey] as? String, !n.isEmpty { return n }
         return "未命名 \(id.uuidString.prefix(8))"
     }
+
+    /// 是否含厂家私有 128 位服务 UUID（4 位短 UUID 视为标准 GATT）
+    var hasPrivateService: Bool {
+        advServiceUUIDs.contains { $0.uuidString.count > 4 }
+    }
 }
 
 /// 一个服务
@@ -92,6 +97,17 @@ final class BleManager: NSObject, ObservableObject {
     @Published var authText: String = "初始化中…"
     @Published var logText: String = ""
 
+    // MARK: - 聚焦辅助（纯新增，不影响扫描/连接逻辑）
+    /// 断电对照基线：存基线时在场的设备 UUID；之后不在基线里的标「新增」
+    @Published var baseline: Set<UUID> = []
+    /// 隐藏弱信号（RSSI 低于 -85）
+    @Published var hideWeak = false
+    /// 备注（按 UUID 持久化），备注非空视为已知设备、沉底排除
+    private var notes: [UUID: String] = [:]
+    private let notesKey = "boxscanner.notes"
+    /// 弱信号阈值（dBm）
+    private let weakThreshold = -85
+
     private var central: CBCentralManager!
     private var deviceMap: [UUID: DiscoveredDevice] = [:]
 
@@ -99,6 +115,11 @@ final class BleManager: NSObject, ObservableObject {
         super.init()
         central = CBCentralManager(delegate: self, queue: nil,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true])
+        if let dict = UserDefaults.standard.dictionary(forKey: notesKey) as? [String: String] {
+            notes = Dictionary(uniqueKeysWithValues: dict.compactMap { k, v in
+                UUID(uuidString: k).map { ($0, v) }
+            })
+        }
     }
 
     private var stateText: String {
@@ -151,6 +172,55 @@ final class BleManager: NSObject, ObservableObject {
         guard let c = char.characteristic else { return }
         device.peripheral.writeValue(data, for: c, type: type)
         log("写入 \(char.uuid.uuidString)：\(data.map { String(format: "%02X", $0) }.joined())")
+    }
+
+    // MARK: - 基线 / 备注 / 过滤 / 排序
+
+    /// 把当前在场设备存为断电对照基线
+    func saveBaseline() {
+        baseline = Set(devices.map { $0.id })
+        log("已存基线 \(baseline.count) 个设备；之后新冒出来的会标「新增」。")
+    }
+
+    func clearBaseline() {
+        baseline.removeAll()
+        log("已清空基线。")
+    }
+
+    func isNew(_ id: UUID) -> Bool { !baseline.contains(id) }
+
+    /// 基线里有、当前已消失的设备数
+    var goneCount: Int {
+        baseline.subtracting(Set(devices.map { $0.id })).count
+    }
+
+    func note(for id: UUID) -> String? { notes[id] }
+
+    func setNote(_ note: String?, for id: UUID) {
+        if let n = note, !n.isEmpty {
+            notes[id] = n
+        } else {
+            notes.removeValue(forKey: id)
+        }
+        let dict = Dictionary(uniqueKeysWithValues: notes.map { ($0.uuidString, $1) })
+        UserDefaults.standard.set(dict, forKey: notesKey)
+    }
+
+    /// 是否通过聚焦过滤（未备注、未被弱信号过滤掉）
+    func passesFilter(_ d: DiscoveredDevice) -> Bool {
+        if notes[d.id] != nil { return false }
+        if hideWeak, d.rssi < weakThreshold { return false }
+        return true
+    }
+
+    /// 主列表：通过过滤的，按信号由强到弱
+    var visibleDevices: [DiscoveredDevice] {
+        devices.filter { passesFilter($0) }.sorted { $0.rssi > $1.rssi }
+    }
+
+    /// 已备注的已知设备，沉底单独列出
+    var notedDevices: [DiscoveredDevice] {
+        devices.filter { notes[$0.id] != nil }.sorted { $0.rssi > $1.rssi }
     }
 
     private func log(_ s: String) {
