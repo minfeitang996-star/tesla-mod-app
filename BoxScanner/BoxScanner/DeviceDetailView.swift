@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import CoreBluetooth
 
 struct DeviceDetailView: View {
     @ObservedObject var ble: BleManager
