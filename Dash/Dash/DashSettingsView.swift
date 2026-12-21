@@ -1833,6 +1833,7 @@ struct AmbientCard: View {
     @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..9
     @AppStorage("amb_doff") private var ambDoff = 3         // 跟门模式门全关后延时秒数 1..30
     @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
+    @AppStorage("amb_rgb_inv") private var ambRgbInv: Int = 0  // [v2.65] 三路共阳 RGB 极性：0 高电平触发 1 低电平触发（底层 amb_rgbinv）
     @State private var cntText = ""
     @State private var splitText = ""
     // 效果大类选择（二级菜单）；默认归到当前效果所在大类，不改变既有 ambEff 取值
@@ -2005,6 +2006,21 @@ struct AmbientCard: View {
                         .padding(.vertical, 7)
                         .background(theme.accentColor, in: Capsule())
                 }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("RGB 极性")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                        .frame(width: 54, alignment: .leading)
+                    rgbInvButton("高电平", 0)
+                    rgbInvButton("低电平", 1)
+                }
+                Text("三路共阳灯：纯色发混 / 反色时切一下。高电平 = MOS 低边导通点亮（默认）；低电平 = 信号反相。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Divider().background(theme.borderColor)
@@ -2204,6 +2220,26 @@ struct AmbientCard: View {
         .buttonStyle(.plain)
     }
 
+    private func rgbInvButton(_ title: String, _ v: Int) -> some View {
+        let on = ambRgbInv == v
+        return Button {
+            ambRgbInv = v
+            client.send("amb_rgbinv", v)
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func effButton(_ title: String, _ e: Int) -> some View {
         let on = ambEff == e
         return Button {
@@ -2327,5 +2363,6 @@ struct AmbientCard: View {
         client.send("amb_dcolor", ambDcolor)
         client.send("amb_doff", ambDoff)
         client.send("amb_split", ambSplit)
+        client.send("amb_rgbinv", ambRgbInv)
     }
 }
