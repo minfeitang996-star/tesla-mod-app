@@ -1834,6 +1834,8 @@ struct AmbientCard: View {
     @AppStorage("amb_doff") private var ambDoff = 3         // 跟门模式门全关后延时秒数 1..30
     @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
     @AppStorage("amb_rgb_inv") private var ambRgbInv: Int = 0  // [v2.65] 三路共阳 RGB 极性：0 高电平触发 1 低电平触发（底层 amb_rgbinv）
+    // [v15.13] 三路共阳 RGB 通道对位：编码=逻辑红落物理脚*100+绿*10+蓝；脚0=10/CH0 1=11/CH1 2=12/CH2；默认 012=原位（底层 amb_rgbmap）
+    @AppStorage("amb_rgb_map") private var ambRgbMap: Int = 12
     @State private var cntText = ""
     @State private var splitText = ""
     // 效果大类选择（二级菜单）；默认归到当前效果所在大类，不改变既有 ambEff 取值
@@ -2018,6 +2020,34 @@ struct AmbientCard: View {
                     rgbInvButton("低电平", 1)
                 }
                 Text("三路共阳灯：纯色发混 / 反色时切一下。高电平 = MOS 低边导通点亮（默认）；低电平 = 信号反相。")
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.text3Color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // [v15.13] 通道对位：不换线，按实际接线把每个物理脚指定成红/绿/蓝；既有极性/颜色/效果链路不动
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("通道对位")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.textColor)
+                    Spacer(minLength: 6)
+                    Text("脚位对不正时在这里调，线不用动")
+                        .font(.system(size: 11))
+                        .foregroundColor(theme.text3Color)
+                }
+                ForEach(0..<3, id: \.self) { ch in
+                    HStack(spacing: 8) {
+                        Text(footName(ch))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(theme.text2Color)
+                            .frame(width: 58, alignment: .leading)
+                        ForEach(0..<3, id: \.self) { c in
+                            mapColorButton(ch: ch, c: c)
+                        }
+                    }
+                }
+                Text("依次看每个脚实际出什么色，把它选成对应颜色；红/绿/蓝各占一个脚。默认 脚10=红、脚11=绿、脚12=蓝。")
                     .font(.system(size: 11))
                     .foregroundColor(theme.text3Color)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2240,6 +2270,53 @@ struct AmbientCard: View {
         .buttonStyle(.plain)
     }
 
+    // [v15.13] 通道对位辅助：解码编码 → 每个物理脚对应的逻辑色（0红 1绿 2蓝）；非法回退原位
+    private var physColor: [Int] {
+        let r = ambRgbMap / 100, g = (ambRgbMap / 10) % 10, b = ambRgbMap % 10
+        if r < 3 && g < 3 && b < 3 && r != g && g != b && r != b {
+            var arr = [2, 2, 2]; arr[r] = 0; arr[g] = 1; arr[b] = 2; return arr
+        }
+        return [0, 1, 2]
+    }
+
+    private func footName(_ ch: Int) -> String {
+        ["脚10 · CH0", "脚11 · CH1", "脚12 · CH2"][min(max(ch, 0), 2)]
+    }
+
+    private func mapColorName(_ c: Int) -> String {
+        ["红", "绿", "蓝"][min(max(c, 0), 2)]
+    }
+
+    private func setPhys(_ ch: Int, _ c: Int) {
+        var arr = physColor
+        for i in 0..<3 where arr[i] == c { arr[i] = arr[ch] }  // 同一逻辑色只占一个脚
+        arr[ch] = c
+        guard let r = arr.firstIndex(of: 0),
+              let g = arr.firstIndex(of: 1),
+              let b = arr.firstIndex(of: 2) else { return }
+        ambRgbMap = r * 100 + g * 10 + b
+        client.send("amb_rgbmap", ambRgbMap)
+    }
+
+    private func mapColorButton(ch: Int, c: Int) -> some View {
+        let on = physColor[ch] == c
+        return Button {
+            setPhys(ch, c)
+        } label: {
+            Text(mapColorName(c))
+                .font(.system(size: 12, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background((on ? theme.accentColor : theme.card2Color).opacity(on ? 0.18 : 1),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .foregroundColor(on ? theme.accentColor : theme.text2Color)
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                            .stroke(on ? theme.accentColor : theme.borderColor,
+                                    lineWidth: on ? 2 : 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func effButton(_ title: String, _ e: Int) -> some View {
         let on = ambEff == e
         return Button {
@@ -2364,5 +2441,6 @@ struct AmbientCard: View {
         client.send("amb_doff", ambDoff)
         client.send("amb_split", ambSplit)
         client.send("amb_rgbinv", ambRgbInv)
+        client.send("amb_rgbmap", ambRgbMap)  // [v15.13] 通道对位
     }
 }
