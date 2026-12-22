@@ -1833,9 +1833,9 @@ struct AmbientCard: View {
     @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..9
     @AppStorage("amb_doff") private var ambDoff = 3         // 跟门模式门全关后延时秒数 1..30
     @AppStorage("amb_split") private var ambSplit = 0       // 左右分界珠号，0 = 自动取半数
-    // [v2.68] 左右幻彩分段珠数（底层 amb_cnt_l / amb_cnt_r）；默认 30，上车按实际灯条校准
-    @AppStorage("amb_cnt_l") private var ambCntL = 30
-    @AppStorage("amb_cnt_r") private var ambCntR = 30
+    // [v2.69] 左右幻彩分段珠数（底层 amb_cnt_l / amb_cnt_r）；默认 200 留足余量（宁可多不可少），上车按实际灯条校准
+    @AppStorage("amb_cnt_l") private var ambCntL = 200
+    @AppStorage("amb_cnt_r") private var ambCntR = 200
     @State private var cntText = ""
     @State private var splitText = ""
     @State private var cntLText = ""
@@ -2027,7 +2027,7 @@ struct AmbientCard: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.textColor)
                         .frame(width: 54, alignment: .leading)
-                    TextField("30", text: $cntLText)
+                    TextField("200", text: $cntLText)
                         .keyboardType(.numberPad)
                         .font(.system(size: 13, design: .monospaced))
                         .foregroundColor(theme.textColor)
@@ -2050,7 +2050,7 @@ struct AmbientCard: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(theme.textColor)
                         .frame(width: 54, alignment: .leading)
-                    TextField("30", text: $cntRText)
+                    TextField("200", text: $cntRText)
                         .keyboardType(.numberPad)
                         .font(.system(size: 13, design: .monospaced))
                         .foregroundColor(theme.textColor)
