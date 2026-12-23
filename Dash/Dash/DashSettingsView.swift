@@ -1801,16 +1801,16 @@ private enum AmbGroup: String, CaseIterable {
     var effects: [Int] {
         switch self {
         case .static: return [0]
-        case .breath: return [1]
+        case .breath: return [1, 25, 27, 28, 30]
         case .gradient: return [4, 9, 10, 11, 12]
-        case .chase: return [2, 3, 5, 7, 13, 14, 15, 16]
+        case .chase: return [2, 3, 5, 7, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 29, 31]
         }
     }
 
     init(of eff: Int) {
         switch eff {
         case 0: self = .static
-        case 1: self = .breath
+        case 1, 25, 27, 28, 30: self = .breath
         case 4, 9, 10, 11, 12: self = .gradient
         default: self = .chase
         }
@@ -1824,10 +1824,10 @@ struct AmbientCard: View {
     @AppStorage("amb_on") private var ambOn = true
     @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
     @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿 5 纯红 6 明黄 7 青蓝 8 粉红 9 湖蓝
-    @AppStorage("amb_brt") private var ambBrt = 0.47       // 0..1，下发时 ×255
+    @AppStorage("amb_brt") private var ambBrt = 1.0        // 0..1，下发时 ×255；[v2.70] 默认满幅最亮
     @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
-    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪 9双色 10三色 11彩虹渐变 12暖色 13单向 14往返 15拖尾 16对撞
+    @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪 9双色 10三色 11彩虹渐变 12暖色 13单向 14往返 15拖尾 16对撞；17多点追逐 18双向汇合 19居中发散 20对撞拖尾 21往返多点 22流星群 23脉冲涟漪 24双色多点 25自选色快闪 26彩虹跑马 27星河星火 28彩虹呼吸 29色带滚动 30爆闪呼吸 31双色流水
     // [v15.04] 新增：开门动作 / 开门常亮色 / 跟门延时 / 左右分界（既有状态与指令不动）
     @AppStorage("amb_dact") private var ambDact = 0        // 0 不动作 1 迎宾流水 2 开门常亮
     @AppStorage("amb_dcolor") private var ambDcolor = 0     // 开门常亮色 0..9
@@ -2358,7 +2358,7 @@ struct AmbientCard: View {
     }
 
     private func effectName(for e: Int) -> String {
-        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪", "双色过渡", "三色循环", "彩虹渐变", "暖色渐变", "单向流水", "往返流水", "追光拖尾", "对撞流水"][min(max(e, 0), 16)]
+        ["静态", "呼吸", "彩虹流水", "流星", "渐变", "跑马灯", "爆闪", "往返追光", "波浪", "双色过渡", "三色循环", "彩虹渐变", "暖色渐变", "单向流水", "往返流水", "追光拖尾", "对撞流水", "多点追逐", "双向汇合", "居中发散", "对撞拖尾", "往返多点", "流星群", "脉冲涟漪", "双色多点", "自选色快闪", "彩虹跑马", "星河星火", "彩虹呼吸", "色带滚动", "爆闪呼吸", "双色流水"][min(max(e, 0), 31)]
     }
 
     private var effectName: String { effectName(for: ambEff) }
