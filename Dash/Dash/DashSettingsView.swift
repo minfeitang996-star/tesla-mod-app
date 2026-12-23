@@ -1824,6 +1824,7 @@ struct AmbientCard: View {
     @AppStorage("amb_on") private var ambOn = true
     @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
     @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿 5 纯红 6 明黄 7 青蓝 8 粉红 9 湖蓝
+    @AppStorage("amb_pal") private var ambPal = 83          // [v2.72] 多选色板掩码 bit i=色板 i 选中，1..10 任意勾；默认 0,1,4,6（0b01010011=83）
     @AppStorage("amb_brt") private var ambBrt = 1.0        // 0..1，下发时 ×255；[v2.70] 默认满幅最亮
     @AppStorage("amb_spd") private var ambSpd = 8          // 1..10；[v2.71] 默认偏快档
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
@@ -1918,14 +1919,21 @@ struct AmbientCard: View {
                 HStack(spacing: 10) {
                     ForEach(0..<10, id: \.self) { i in
                         Button {
-                            ambColor = i
-                            client.send("amb_color", i)
+                            let bit = 1 << i
+                            if ambPal & bit != 0 {
+                                if ambPal != bit { ambPal &= ~bit }   // 取消勾选，但不允许全空
+                            } else {
+                                ambPal |= bit
+                            }
+                            ambColor = i                             // 同步单选索引（既有链路兼容）
+                            client.send("amb_pal", ambPal)
                         } label: {
+                            let sel = (ambPal & (1 << i)) != 0
                             Circle()
                                 .fill(palette[i])
                                 .frame(width: 30, height: 30)
-                                .overlay(Circle().stroke(ambColor == i ? theme.textColor : theme.borderColor,
-                                                         lineWidth: ambColor == i ? 2 : 1))
+                                .overlay(Circle().stroke(sel ? theme.textColor : theme.borderColor,
+                                                         lineWidth: sel ? 2 : 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -2354,7 +2362,11 @@ struct AmbientCard: View {
     }
 
     private var colorName: String {
-        ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿", "纯红", "明黄", "青蓝", "粉红", "湖蓝"][min(max(ambColor, 0), 9)]
+        let names = ["冰蓝", "橙焰", "紫电", "正白", "霓虹绿", "纯红", "明黄", "青蓝", "粉红", "湖蓝"]
+        var n = 0
+        for i in 0..<10 { if ambPal & (1 << i) != 0 { n += 1 } }
+        if n <= 1 { return names[min(max(ambColor, 0), 9)] }
+        return "已选 \(n) 色组合"
     }
 
     private func effectName(for e: Int) -> String {
@@ -2388,6 +2400,7 @@ struct AmbientCard: View {
         client.send("amb", ambOn)
         client.send("amb_mode", ambMode)
         client.send("amb_color", ambColor)
+        client.send("amb_pal", ambPal)
         client.send("amb_brt", Int(ambBrt * 255))
         client.send("amb_spd", ambSpd)
         client.send("amb_eff", ambEff)
