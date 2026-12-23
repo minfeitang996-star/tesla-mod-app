@@ -1825,7 +1825,7 @@ struct AmbientCard: View {
     @AppStorage("amb_mode") private var ambMode = 0        // 0 跟车灯 1 常亮 2 跟门 3 关
     @AppStorage("amb_color") private var ambColor = 0      // 0 冰蓝 1 橙焰 2 紫电 3 正白 4 霓虹绿 5 纯红 6 明黄 7 青蓝 8 粉红 9 湖蓝
     @AppStorage("amb_brt") private var ambBrt = 1.0        // 0..1，下发时 ×255；[v2.70] 默认满幅最亮
-    @AppStorage("amb_spd") private var ambSpd = 5          // 1..10
+    @AppStorage("amb_spd") private var ambSpd = 8          // 1..10；[v2.71] 默认偏快档
     @AppStorage("amb_cnt") private var ambCnt = 360        // 灯珠数
     @AppStorage("amb_eff") private var ambEff = 0          // 0静态 1呼吸 2彩虹流水 3流星 4渐变 5跑马 6爆闪 7往返 8波浪 9双色 10三色 11彩虹渐变 12暖色 13单向 14往返 15拖尾 16对撞；17多点追逐 18双向汇合 19居中发散 20对撞拖尾 21往返多点 22流星群 23脉冲涟漪 24双色多点 25自选色快闪 26彩虹跑马 27星河星火 28彩虹呼吸 29色带滚动 30爆闪呼吸 31双色流水
     // [v15.04] 新增：开门动作 / 开门常亮色 / 跟门延时 / 左右分界（既有状态与指令不动）
