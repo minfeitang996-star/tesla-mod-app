@@ -1801,16 +1801,16 @@ private enum AmbGroup: String, CaseIterable {
     var effects: [Int] {
         switch self {
         case .static: return [0]
-        case .breath: return [1, 25, 27, 28, 30]
+        case .breath: return [1, 28]                                   // [v2.73] 只留平滑呼吸/彩虹呼吸；快闪/星火/爆闪呼吸从菜单撤下（固件代码保留）
         case .gradient: return [4, 9, 10, 11, 12]
-        case .chase: return [2, 3, 5, 7, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 29, 31]
+        case .chase: return [2, 7, 13, 14, 24, 29, 31]                 // [v2.73] 只留平滑流水/往返；流星/跑马/拖尾/对撞/多点/脉冲/星火/彩虹跑马撤下（固件代码保留）
         }
     }
 
     init(of eff: Int) {
         switch eff {
         case 0: self = .static
-        case 1, 25, 27, 28, 30: self = .breath
+        case 1, 28: self = .breath
         case 4, 9, 10, 11, 12: self = .gradient
         default: self = .chase
         }
@@ -1837,6 +1837,7 @@ struct AmbientCard: View {
     // [v2.69] 左右幻彩分段珠数（底层 amb_cnt_l / amb_cnt_r）；默认 200 留足余量（宁可多不可少），上车按实际灯条校准
     @AppStorage("amb_cnt_l") private var ambCntL = 200
     @AppStorage("amb_cnt_r") private var ambCntR = 200
+    @AppStorage("amb_spdlink") private var ambSpdLink = false   // [v2.73] 车速联动独立开关，默认关；开后灯带随车速绿→黄→红
     @State private var cntText = ""
     @State private var splitText = ""
     @State private var cntLText = ""
@@ -2003,6 +2004,18 @@ struct AmbientCard: View {
                         .foregroundColor(theme.text2Color)
                         .frame(width: 42, alignment: .trailing)
                 }
+                Toggle(isOn: $ambSpdLink) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("车速联动")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(theme.textColor)
+                        Text("开后灯带随车速绿→黄→红；默认关，不影响原有灯效")
+                            .font(.system(size: 11))
+                            .foregroundColor(theme.text3Color)
+                    }
+                }
+                .tint(theme.accentColor)
+                .onChange(of: ambSpdLink) { _ in client.send("amb_speed_link", ambSpdLink ? 1 : 0) }
                 HStack(spacing: 8) {
                     Text("灯珠数")
                         .font(.system(size: 13, weight: .semibold))
@@ -2411,5 +2424,6 @@ struct AmbientCard: View {
         client.send("amb_split", ambSplit)
         client.send("amb_cnt_l", ambCntL)
         client.send("amb_cnt_r", ambCntR)
+        client.send("amb_speed_link", ambSpdLink ? 1 : 0)
     }
 }
