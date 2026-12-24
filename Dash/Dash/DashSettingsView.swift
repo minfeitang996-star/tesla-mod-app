@@ -1837,7 +1837,7 @@ struct AmbientCard: View {
     // [v2.69] 左右幻彩分段珠数（底层 amb_cnt_l / amb_cnt_r）；默认 200 留足余量（宁可多不可少），上车按实际灯条校准
     @AppStorage("amb_cnt_l") private var ambCntL = 200
     @AppStorage("amb_cnt_r") private var ambCntR = 200
-    @AppStorage("amb_spdlink") private var ambSpdLink = false   // [v2.73] 车速联动独立开关，默认关；开后灯带随车速绿→黄→红
+    @AppStorage("amb_spdlink") private var ambSpdLink = false   // [v2.74] 车速联动独立开关，默认关；只作用主灯带，随车速绿→黄→红、中间亮带铺开
     @State private var cntText = ""
     @State private var splitText = ""
     @State private var cntLText = ""
@@ -2009,7 +2009,7 @@ struct AmbientCard: View {
                         Text("车速联动")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(theme.textColor)
-                        Text("开后灯带随车速绿→黄→红；默认关，不影响原有灯效")
+                        Text("开后主灯带随车速绿→黄→红，中间亮带随车速铺开；4/5线与RGB不跟；默认关，不影响原有灯效")
                             .font(.system(size: 11))
                             .foregroundColor(theme.text3Color)
                     }
